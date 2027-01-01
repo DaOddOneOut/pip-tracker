@@ -1,0 +1,461 @@
+(function(){
+const KEY = 'pipTrackerState';
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2,'0');
+const dayKey = (d = new Date()) => d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate());
+function daysBetween(a, b){
+const pa = a.split('-').map(Number), pb = b.split('-').map(Number);
+return Math.round((Date.UTC(pb[0],pb[1]-1,pb[2]) - Date.UTC(pa[0],pa[1]-1,pa[2])) / 86400000);
+}
+const xpNeeded = l => 100 + (l-1) * 50;
+const CAPS = { feeds:3, plays:3, meals:5, workouts:3 };
+const STAGES = [{lvl:1,name:'Kit',icon:'🌱'},{lvl:5,name:'Fox',icon:'🦊'},{lvl:10,name:'Spirit Fox',icon:'✨'},{lvl:20,name:'Mystic Fox',icon:'🌟'}];
+const stageOf = l => { let n = 1; STAGES.forEach((s,i) => { if(l >= s.lvl) n = i+1; }); return n; };
+const CATS = [['hat','Hats'],['face','Eyewear'],['neck','Neckwear'],['bg','Backgrounds']];
+const ITEMS = [
+{id:'bow', cat:'hat', name:'Polka bow', icon:'🎀', cost:60, lvl:1},
+{id:'party', cat:'hat', name:'Party hat', icon:'🥳', cost:80, lvl:1},
+{id:'beanie', cat:'hat', name:'Cozy beanie', icon:'🧢', cost:120, lvl:2},
+{id:'crown', cat:'hat', name:'Gold crown', icon:'👑', cost:300, lvl:4},
+{id:'round', cat:'face', name:'Round specs', icon:'👓', cost:90, lvl:1},
+{id:'shades', cat:'face', name:'Sunnies', icon:'🕶️', cost:140, lvl:2},
+{id:'scarf', cat:'neck', name:'Red scarf', icon:'🧣', cost:100, lvl:1},
+{id:'bowtie', cat:'neck', name:'Bow tie', icon:'👔', cost:110, lvl:2},
+{id:'forest', cat:'bg', name:'Forest', swatch:'linear-gradient(#2F6B4F,#4C8C68)', cost:0, lvl:1},
+{id:'sunset', cat:'bg', name:'Sunset', swatch:'linear-gradient(#B8432F,#E8843C)', cost:150, lvl:2},
+{id:'night', cat:'bg', name:'Night sky', swatch:'linear-gradient(#1B1F4B,#3B3F9A)', cost:150, lvl:3},
+{id:'meadow', cat:'bg', name:'Meadow', swatch:'linear-gradient(#2E7D4F,#58A55C)', cost:200, lvl:3}
+];
+function defaults(){
+return {
+dayKey:'', lastActive:null,
+glasses:0, meals:0, workouts:0, feeds:0, plays:0, cal:0, burn:0, questsDone:[],
+xp:0, level:1, coins:100,
+streak:0, best:0, freezes:0, broke:false, history:{},
+owned:['forest'], equipped:{hat:null, face:null, neck:null, bg:'forest'},
+name:'Pip', waterGoal:8, setup:false
+};
+}
+function load(){
+let raw = null;
+try{ raw = JSON.parse(localStorage.getItem(KEY)); }catch(e){}
+const s = defaults();
+if(!raw || typeof raw !== 'object') return s;
+Object.assign(s, raw);
+if(!raw.dayKey){ // state saved by an older version: it stored a date string in `day`
+let k = '';
+try{ const p = new Date(raw.day); if(!isNaN(p)) k = dayKey(p); }catch(e){}
+s.dayKey = k; s.lastActive = k || null;
+}
+if(!Array.isArray(s.owned) || !s.owned.includes('forest')) s.owned = ['forest'].concat(Array.isArray(s.owned) ? s.owned : []);
+s.equipped = Object.assign({hat:null, face:null, neck:null, bg:'forest'}, s.equipped || {});
+if(!Array.isArray(s.questsDone)) s.questsDone = [];
+s.level = Math.max(1, s.level|0);
+s.best = Math.max(s.best|0, s.streak|0);
+if(!s.history || typeof s.history !== 'object' || Array.isArray(s.history)) s.history = {};
+while(s.xp >= xpNeeded(s.level)){ s.xp -= xpNeeded(s.level); s.level++; }
+return s;
+}
+function save(){
+if(S.dayKey){
+S.history[S.dayKey] = {w:S.glasses, m:S.meals, c:S.cal, b:S.burn, k:S.workouts, q:S.questsDone.length};
+const keys = Object.keys(S.history).sort();
+while(keys.length > 60) delete S.history[keys.shift()];
+}
+try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){}
+}
+const S = load();
+if(![6,8,10,12].includes(S.waterGoal)) S.waterGoal = 8;
+if(typeof S.name !== 'string' || !S.name.trim()) S.name = 'Pip';
+const WG = () => S.waterGoal;
+const nm = t => String(t).replace(/\bPip\b/g, S.name);
+const notices = [];
+function rollover(){
+const today = dayKey();
+if(S.dayKey === today) return;
+const gap = S.lastActive ? daysBetween(S.lastActive, today) : 99;
+Object.assign(S, {dayKey:today, glasses:0, meals:0, workouts:0, feeds:0, plays:0, cal:0, burn:0, questsDone:[]});
+if(S.streak > 0 && gap > 1){
+if(gap === 2 && S.freezes > 0){
+S.freezes--;
+const y = new Date(); y.setDate(y.getDate() - 1);
+S.lastActive = dayKey(y);
+notices.push('Streak freeze saved your ' + S.streak + '-day streak ❄️');
+} else {
+S.streak = 0; S.broke = true;
+notices.push('Streak reset. Fresh start today 🌱');
+}
+}
+}
+function markActive(){
+const today = dayKey();
+if(S.lastActive === today) return;
+S.streak += 1; S.best = Math.max(S.best, S.streak); S.lastActive = today; S.broke = false;
+if(S.streak % 7 === 0 && S.freezes < 2){
+S.freezes++;
+notices.push(S.streak + '-day streak! You earned a streak freeze ❄️');
+}
+}
+function dailyScore(){
+const parts = [S.glasses/WG(), Math.min(S.meals,3)/3, S.workouts > 0 ? 1 : 0, S.questsDone.length/4];
+return parts.reduce((a,b) => a+b, 0) / parts.length;
+}
+const hearts = () => Math.round(dailyScore() * 4);
+function computeMood(){
+const h = new Date().getHours();
+if(S.broke) return 'lonely';
+if(h >= 22 || h < 6) return 'sleepy';
+const expectWater = Math.max(0, Math.min(WG(), Math.floor((h - 8) / 2 * WG() / 8)));
+const hungry = (h >= 12 && S.meals === 0) || (h >= 18 && S.meals < 2);
+if(hungry) return 'hungry';
+if(S.glasses < expectWater - 1) return 'thirsty';
+if(hearts() >= 4) return 'ecstatic';
+if(dailyScore() > 0) return 'happy';
+return 'neutral';
+}
+const STROKE = 'stroke="#2B2320" stroke-width="4" stroke-linecap="round" fill="none"';
+const EYES = {
+open: '<ellipse cx="80" cy="102" rx="9" ry="11" fill="#2B2320"/><ellipse cx="120" cy="102" rx="9" ry="11" fill="#2B2320"/><circle cx="83" cy="98" r="2.4" fill="#fff"/><circle cx="123" cy="98" r="2.4" fill="#fff"/>',
+happy: '<path d="M70 106 Q80 92 90 106" '+STROKE+'/><path d="M110 106 Q120 92 130 106" '+STROKE+'/><circle cx="64" cy="122" r="7" fill="#FF8A8A" opacity=".5"/><circle cx="136" cy="122" r="7" fill="#FF8A8A" opacity=".5"/>',
+sleep: '<path d="M70 100 Q80 110 90 100" '+STROKE+'/><path d="M110 100 Q120 110 130 100" '+STROKE+'/>',
+sad: '<ellipse cx="80" cy="104" rx="9" ry="11" fill="#2B2320"/><ellipse cx="120" cy="104" rx="9" ry="11" fill="#2B2320"/><circle cx="83" cy="100" r="3" fill="#fff"/><circle cx="123" cy="100" r="3" fill="#fff"/><path d="M68 92 L90 86" stroke="#2B2320" stroke-width="3" stroke-linecap="round"/><path d="M132 92 L110 86" stroke="#2B2320" stroke-width="3" stroke-linecap="round"/><path d="M72 118 Q68 126 72 130 Q76 126 72 118Z" fill="#7FC8D9"/>'
+};
+const MOUTHS = {
+smile: '<path d="M100 130 Q100 138 88 138" '+STROKE.replace('width="4"','width="2.5"')+'/><path d="M100 130 Q100 138 112 138" '+STROKE.replace('width="4"','width="2.5"')+'/>',
+big: '<path d="M86 132 Q100 154 114 132 Z" fill="#7A2E2E"/><path d="M93 142 Q100 148 107 142 Q100 138 93 142Z" fill="#FF8A8A"/>',
+sleep: '<path d="M94 136 Q100 140 106 136" '+STROKE.replace('width="4"','width="2.5"')+'/>',
+oh: '<ellipse cx="100" cy="139" rx="5" ry="6" fill="#7A2E2E"/>',
+pant: '<path d="M100 130 Q100 138 88 138" '+STROKE.replace('width="4"','width="2.5"')+'/><path d="M100 130 Q100 138 112 138" '+STROKE.replace('width="4"','width="2.5"')+'/><path d="M94 138 Q100 154 106 138 Z" fill="#FF8A8A"/>',
+frown: '<path d="M88 144 Q100 134 112 144" '+STROKE.replace('width="4"','width="2.5"')+'/>'
+};
+const MOOD = {
+neutral: {eyes:'open', mouth:'smile', thought:'', line:'Ready when you are. Start with a glass of water?'},
+happy: {eyes:'open', mouth:'smile', thought:'', line:"Pip's feeling good. Keep it going!"},
+ecstatic: {eyes:'happy', mouth:'big', thought:'✨', line:"Pip is thrilled. You nailed today!"},
+sleepy: {eyes:'sleep', mouth:'sleep', thought:'💤', line:"Pip is asleep. Anything you log still counts."},
+hungry: {eyes:'open', mouth:'oh', thought:'🍎', line:'Pip is hungry. Log a meal!'},
+thirsty: {eyes:'open', mouth:'pant', thought:'💧', line:'Pip is thirsty. Have some water!'},
+lonely: {eyes:'sad', mouth:'frown', thought:'🥺', line:'Pip missed you. Do one thing to start a new streak.'}
+};
+function renderPet(){
+document.querySelectorAll('#petSvg .acc').forEach(g => {
+const id = g.dataset.id;
+g.style.display = (S.equipped.hat === id || S.equipped.face === id || S.equipped.neck === id) ? '' : 'none';
+});
+$('petSvg').classList.toggle('hide-ears', S.equipped.hat === 'beanie');
+$('hero').dataset.bg = S.equipped.bg || 'forest';
+const st = stageOf(S.level);
+$('petWrap').dataset.stage = st;
+document.querySelectorAll('#petSvg .evo').forEach(g => { g.style.display = st >= +g.dataset.min ? '' : 'none'; });
+}
+function renderMood(){
+const m = computeMood(), c = MOOD[m];
+$('petWrap').dataset.mood = m;
+$('eyes').innerHTML = EYES[c.eyes];
+$('mouth').innerHTML = MOUTHS[c.mouth];
+const t = $('thought'); t.textContent = c.thought; t.classList.toggle('show', !!c.thought);
+$('moodLine').textContent = nm(c.line);
+const n = hearts();
+$('hearts').textContent = '❤️'.repeat(n) + '🤍'.repeat(4-n);
+$('hearts').setAttribute('aria-label', n + ' of 4 hearts today');
+}
+function renderHUD(){
+$('streakCount').textContent = S.streak;
+$('freezeChip').textContent = S.freezes > 0 ? '❄️' + S.freezes : '';
+$('coinCount').textContent = S.coins;
+const need = xpNeeded(S.level);
+$('lvlLabel').textContent = 'Level ' + S.level + ' · ' + STAGES[stageOf(S.level)-1].name;
+$('xpText').textContent = S.xp + ' / ' + need + ' XP';
+$('xpFill').style.width = Math.min(100, S.xp / need * 100) + '%';
+$('waterValue').textContent = (S.glasses * 8) + ' oz';
+$('calValue').textContent = S.cal;
+$('mealLabel').textContent = 'Calories eaten · ' + S.meals + (S.meals === 1 ? ' meal' : ' meals');
+$('burnValue').textContent = S.burn;
+const gr = $('glassRow');
+if(gr.children.length !== WG()){
+gr.innerHTML = '';
+for(let i = 0; i < WG(); i++){
+const g = document.createElement('button');
+g.className = 'glass'; g.setAttribute('aria-label', 'Glass ' + (i+1));
+g.addEventListener('click', addWater);
+gr.appendChild(g);
+}
+}
+[...gr.children].forEach((g,i) => g.classList.toggle('filled', i < S.glasses));
+document.querySelectorAll('.quest-card').forEach(c => {
+const done = S.questsDone.includes(c.dataset.quest);
+c.classList.toggle('done', done); c.disabled = done;
+});
+const qd = S.questsDone.length;
+$('questCount').textContent = qd + ' / 4';
+const pg = (id, t, v, max) => { $(id).style.width = Math.min(100, v / max * 100) + '%'; $(t).textContent = Math.min(v, max) + '/' + max; };
+pg('pgWater', 'pgWaterT', S.glasses, WG()); pg('pgMeal', 'pgMealT', S.meals, 3); pg('pgMove', 'pgMoveT', S.workouts, 1);
+const TIPS = [['🚰','Drink a glass before each meal. Pip loves a full water row.'],['🥦','Log meals right after eating. It takes five seconds and keeps your streak safe.'],['🚶','A ten-minute walk counts. Log it as a workout and watch Pip perk up.'],['😴','Sleep is a quest too. Tap it when you wake up feeling rested.'],['🎾','Playing with Pip raises its mood. Three plays a day is the limit.'],['🧢','Saving coins? The Shop has new hats that change how Pip looks.'],['🔥','Log something every day. Streak freezes cover one missed day.']];
+const tp = TIPS[Math.floor(Date.now() / 86400000) % TIPS.length];
+$('tipEmoji').textContent = tp[0]; $('tipText').textContent = nm(tp[1]);
+$('petName').textContent = S.name; $('takeCare').textContent = nm('Take care of Pip'); $('tipTitle').textContent = nm("Pip's tip");
+$('petSvg').setAttribute('aria-label', 'Pet ' + S.name);
+$('waterLabel').textContent = 'Water — goal ' + (WG() * 8) + ' oz (tap a glass)';
+document.querySelector('[data-quest="q1"] .quest-title').textContent = 'Drink ' + WG() + ' glasses';
+METRICS.water.goal = WG() * 8;
+const fl = CAPS.feeds - S.feeds, pl = CAPS.plays - S.plays;
+$('feedLeft').textContent = fl + ' left'; $('playLeft').textContent = pl + ' left';
+$('btnFeed').classList.toggle('spent', fl <= 0); $('btnPlay').classList.toggle('spent', pl <= 0);
+}
+let shopTab = 'shop';
+function itemCard(it){
+const closet = shopTab === 'closet';
+const owned = S.owned.includes(it.id), eq = S.equipped[it.cat] === it.id;
+const prev = it.swatch ? '<div class="swatch" style="background:' + it.swatch + '"></div>' : '<div class="prev">' + it.icon + '</div>';
+let btn;
+if(closet){
+if(eq) btn = it.cat === 'bg' ? '<button class="btn-item on" disabled>Equipped ✓</button>' : '<button class="btn-item on" data-act="equip" data-id="' + it.id + '">Take off</button>';
+else btn = '<button class="btn-item equip" data-act="equip" data-id="' + it.id + '">Equip</button>';
+} else if(owned) btn = '<button class="btn-item on" disabled>Owned ✓</button>';
+else if(S.level < it.lvl) btn = '<button class="btn-item" disabled>🔒 Level ' + it.lvl + '</button>';
+else if(S.coins < it.cost) btn = '<button class="btn-item" disabled>🪙 ' + it.cost + '</button><div class="need">Need ' + (it.cost - S.coins) + ' more</div>';
+else btn = '<button class="btn-item" data-act="buy" data-id="' + it.id + '">Buy · 🪙 ' + it.cost + '</button>';
+return '<div class="item">' + prev + '<div class="nm">' + it.name + '</div>' + btn + '</div>';
+}
+function renderShop(){
+const closet = shopTab === 'closet';
+$('tabShop').classList.toggle('on', !closet); $('tabCloset').classList.toggle('on', closet);
+$('tabShop').setAttribute('aria-selected', !closet); $('tabCloset').setAttribute('aria-selected', closet);
+let html = '';
+CATS.forEach(([cat,label]) => {
+const list = ITEMS.filter(i => i.cat === cat && (!closet || S.owned.includes(i.id)));
+if(list.length) html += '<div class="cat-label">' + label + '</div><div class="item-grid">' + list.map(itemCard).join('') + '</div>';
+});
+if(closet && S.owned.length <= 1) html += '<div class="hint">Only the forest so far. Earn coins from water, meals, workouts and quests, then visit the Shop.</div>';
+$('shopBody').innerHTML = html;
+}
+const METRICS = {
+water:{unit:'oz', get:h => h.w * 8, goal:64},
+cal: {unit:'kcal', get:h => h.c},
+burn: {unit:'kcal', get:h => h.b}
+};
+let metric = 'water', selDay = null;
+const parseKey = k => { const p = k.split('-').map(Number); return new Date(p[0], p[1]-1, p[2]); };
+const fmtDay = k => parseKey(k).toLocaleDateString('en-US', {weekday:'short', month:'short', day:'numeric'});
+function lastDays(n){
+const out = [];
+for(let i = n-1; i >= 0; i--){ const d = new Date(); d.setDate(d.getDate() - i); out.push(dayKey(d)); }
+return out;
+}
+function renderStats(){
+const keys = lastDays(7), m = METRICS[metric], today = keys[6];
+const vals = keys.map(k => S.history[k] ? m.get(S.history[k]) : 0);
+if(!selDay || !keys.includes(selDay)) selDay = today;
+$('chartCard').dataset.m = metric;
+document.querySelectorAll('#metricSeg button').forEach(b => {
+const on = b.dataset.m === metric; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+});
+const max = Math.max(...vals, m.goal || 0, 1) * 1.12;
+let bars = '', axis = '';
+keys.forEach((k,i) => {
+const v = vals[i], pct = v > 0 ? Math.max(v / max * 100, 2) : 0;
+bars += '<button class="bar-col" data-k="' + k + '" aria-label="' + fmtDay(k) + ': ' + v + ' ' + m.unit + '"><span class="bar" style="height:' + pct + '%"></span></button>';
+axis += '<span class="' + (k === selDay ? 'sel' : '') + (k === today ? ' today' : '') + '">' + 'SMTWTFS'[parseKey(k).getDay()] + '</span>';
+});
+const goal = m.goal ? '<div class="goal" style="bottom:' + (m.goal / max * 100) + '%"><span>Goal ' + m.goal + '</span></div>' : '';
+$('plot').innerHTML = goal + '<div class="bars">' + bars + '</div>';
+$('axis').innerHTML = axis;
+const si = keys.indexOf(selDay);
+$('chartBig').textContent = vals[si] + ' ' + m.unit;
+$('chartSub').textContent = (selDay === today ? 'Today · ' : '') + fmtDay(selDay);
+$('chartEmpty').hidden = !vals.every(v => v === 0);
+$('chartTable').innerHTML = '<tr><th>Day</th><th>' + ({water:'Water',cal:'Calories',burn:'Burned'})[metric] + ' (' + m.unit + ')</th></tr>' +
+keys.map((k,i) => '<tr><td>' + fmtDay(k) + '</td><td>' + vals[i] + '</td></tr>').join('');
+const act = keys.filter(k => { const h = S.history[k]; return h && (h.w > 0 || h.m > 0 || h.k > 0 || h.q > 0); });
+const workouts = keys.reduce((a,k) => a + (S.history[k] ? S.history[k].k : 0), 0);
+const card = (v, l) => '<div class="stat-card"><div class="stat-value">' + v + '</div><div class="stat-label">' + l + '</div></div>';
+$('hiGrid').innerHTML = card(S.streak + (S.streak === 1 ? ' day' : ' days'), 'Current streak') + card(S.best + (S.best === 1 ? ' day' : ' days'), 'Best streak') +
+card(act.length + ' / 7', 'Active days this week') + card(workouts, 'Workouts this week');
+const st = stageOf(S.level);
+$('evoTrack').innerHTML = STAGES.map((s,i) => {
+const n = i + 1, cls = n < st ? 'done' : n === st ? 'now' : 'locked';
+return '<div class="evo-node ' + cls + '"><div class="evo-dot">' + (n < st ? '✓' : n === st ? s.icon : '🔒') + '</div><div class="evo-name">' + s.name + '</div><div class="evo-lvl">Lv ' + s.lvl + '</div></div>';
+}).join('');
+const nx = STAGES[st];
+$('evoNext').textContent = nx ? 'Next: ' + nx.name + ' at level ' + nx.lvl + ' (' + (nx.lvl - S.level) + ' level' + (nx.lvl - S.level === 1 ? '' : 's') + ' to go)' : 'Pip has reached its final form.';
+}
+function renderAll(){ renderPet(); renderHUD(); renderMood(); renderShop(); renderStats(); }
+let toastTimer;
+function toast(msg, ms){
+const t = $('toast'); t.textContent = nm(msg); t.classList.add('show');
+clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), ms || 1700);
+}
+function flushNotices(){
+if(!notices.length) return;
+const msg = notices.shift();
+toast(msg, 2600);
+setTimeout(flushNotices, 2900);
+}
+function bounce(){
+const p = $('petSvg'); p.classList.remove('bounce'); void p.getBoundingClientRect(); p.classList.add('bounce');
+}
+function sparkle(emoji){
+const s = document.createElement('span');
+s.className = 'sparkle'; s.textContent = emoji;
+s.style.left = (30 + Math.random() * 120) + 'px'; s.style.top = (20 + Math.random() * 50) + 'px';
+$('petWrap').appendChild(s); setTimeout(() => s.remove(), 1000);
+}
+function reward(xp, coins){
+markActive();
+S.coins += coins; S.xp += xp;
+let leveled = 0; const stageBefore = stageOf(S.level);
+while(S.xp >= xpNeeded(S.level)){ S.xp -= xpNeeded(S.level); S.level++; S.coins += 50; leveled = S.level; }
+const evolved = stageOf(S.level) > stageBefore;
+save(); renderPet(); renderHUD(); renderMood(); renderShop(); renderStats(); bounce();
+if(evolved) evolveFx();
+if(leveled) showLevelUp(leveled, evolved); else flushNotices();
+}
+function evolveFx(){
+const w = $('petWrap'); w.classList.remove('evolving'); void w.offsetWidth; w.classList.add('evolving');
+setTimeout(() => w.classList.remove('evolving'), 1800);
+for(let i = 0; i < 5; i++) setTimeout(() => sparkle('✨'), i * 160);
+}
+function showLevelUp(l, evolved){
+const unlocks = ITEMS.filter(i => i.lvl === l && i.cost > 0).map(i => i.name);
+const name = STAGES[stageOf(l)-1].name;
+$('lvlEmoji').textContent = evolved ? '🌟' : '🎉';
+$('lvlTitle').textContent = nm(evolved ? 'Pip evolved!' : 'Level ' + l + '!');
+$('lvlMsg').textContent = nm(evolved ? 'Pip is now a ' + name + '. ' : '') + '+50 coins.' + (unlocks.length ? ' Now in the shop: ' + unlocks.join(', ') + '.' : ' Keep it up!');
+$('levelOverlay').classList.add('show');
+$('lvlClose').focus();
+}
+function closeModal(){ $('levelOverlay').classList.remove('show'); flushNotices(); }
+function addWater(){
+if(S.glasses >= WG()){ toast('Water goal reached 💧'); return; }
+S.glasses++; reward(3, 2); toast('+8 oz water 💧');
+}
+function logMeal(){
+if(S.meals >= CAPS.meals){ toast('That is plenty of meals for today 🍽️'); return; }
+S.meals++; S.cal += 210; reward(20, 5); toast('Meal logged · +20 XP');
+}
+function logWorkout(){
+if(S.workouts >= CAPS.workouts){ toast('Great effort. Rest up for today 💪'); return; }
+S.workouts++; S.burn += 90; reward(25, 10); toast('Workout logged · +25 XP');
+}
+function feed(){
+if(S.feeds >= CAPS.feeds){ toast('Pip is full for today 🍎'); return; }
+const hungry = computeMood() === 'hungry';
+S.feeds++; reward(8, 0);
+toast(hungry ? 'Yum! Pip still wants you to log a real meal 🍎' : 'Pip loved that snack 🍎 +8 XP', hungry ? 2400 : 1700);
+}
+function play(){
+if(S.plays >= CAPS.plays){ toast('Pip is tired out for today 🎾'); return; }
+S.plays++; reward(6, 0); toast('Playtime! +6 XP 🎾');
+}
+function completeQuest(e){
+const c = e.currentTarget, id = c.dataset.quest;
+if(S.questsDone.includes(id)) return;
+S.questsDone.push(id); reward(parseInt(c.dataset.reward, 10), 10);
+toast('Quest complete! +' + c.dataset.reward + ' XP · +10 🪙');
+const all = S.questsDone.length >= 4;
+celebrate(all ? 26 : 12, all);
+if(all) setTimeout(() => toast('All quests done! Pip is so proud 🎉', 2400), 1900);
+}
+function confetti(n){
+const hero = $('hero'), E = ['🎉','✨','⭐','💛','🍀','🎊'];
+for(let i = 0; i < n; i++){
+const s = document.createElement('span');
+s.className = 'confetti'; s.textContent = E[i % E.length];
+s.style.left = (10 + Math.random() * 80) + '%';
+s.style.setProperty('--dx', (Math.random() * 120 - 60) + 'px');
+s.style.setProperty('--dy', (60 + Math.random() * 140) + 'px');
+s.style.setProperty('--rot', (Math.random() * 540 - 270) + 'deg');
+s.style.animationDelay = (Math.random() * 0.3) + 's';
+hero.appendChild(s); setTimeout(() => s.remove(), 2200);
+}
+}
+function celebrate(n, big){
+const p = $('petSvg'); p.classList.remove('bounce', 'dance'); void p.getBoundingClientRect(); p.classList.add('dance');
+setTimeout(() => p.classList.remove('dance'), 1000);
+const t = $('thought'); t.textContent = big ? '🏆' : '🎉'; t.classList.add('show');
+setTimeout(renderMood, 2200);
+confetti(n);
+}
+/* ---------- setup ---------- */
+let setupGoal = 8;
+function openSetup(first){
+$('nameIn').value = S.name; setupGoal = WG();
+document.querySelectorAll('#goalSeg button').forEach(b => b.classList.toggle('on', +b.dataset.g === setupGoal));
+$('setupTitle').textContent = first ? 'Meet your fox' : 'Settings';
+$('setupMsg').textContent = first ? 'Name your companion and pick a daily water goal. You can change these later with the gear button.' : 'Change your companion name or your daily water goal.';
+$('setupSave').textContent = first ? 'Start' : 'Save';
+$('setupCancel').hidden = first;
+$('setupOverlay').classList.add('show'); $('nameIn').focus();
+}
+function saveSetup(){
+const first = !S.setup;
+S.name = $('nameIn').value.replace(/[<>&"]/g, '').trim().slice(0, 12) || 'Pip';
+S.waterGoal = setupGoal; S.setup = true;
+save(); $('setupOverlay').classList.remove('show'); renderAll();
+toast(first ? 'Nice to meet you, ' + S.name + '! 🦊' : 'Saved ✓');
+}
+document.querySelectorAll('#goalSeg button').forEach(b => b.addEventListener('click', () => {
+setupGoal = +b.dataset.g;
+document.querySelectorAll('#goalSeg button').forEach(x => x.classList.toggle('on', x === b));
+}));
+$('setupSave').addEventListener('click', saveSetup);
+$('setupCancel').addEventListener('click', () => $('setupOverlay').classList.remove('show'));
+$('nameIn').addEventListener('keydown', e => { if(e.key === 'Enter') saveSetup(); });
+$('btnSettings').addEventListener('click', () => openSetup(false));
+document.addEventListener('keydown', e => { if(e.key === 'Escape' && S.setup && $('setupOverlay').classList.contains('show')) $('setupOverlay').classList.remove('show'); });
+function poke(){ bounce(); sparkle('💗'); }
+function equip(id){
+const it = ITEMS.find(i => i.id === id); if(!it || !S.owned.includes(id)) return;
+S.equipped[it.cat] = (S.equipped[it.cat] === id && it.cat !== 'bg') ? null : id;
+save(); renderPet(); renderShop(); bounce();
+}
+function buy(id){
+const it = ITEMS.find(i => i.id === id); if(!it || S.owned.includes(id)) return;
+if(S.level < it.lvl){ toast('Unlocks at level ' + it.lvl); return; }
+if(S.coins < it.cost){ toast('Need ' + (it.cost - S.coins) + ' more coins'); return; }
+S.coins -= it.cost; S.owned.push(id); S.equipped[it.cat] = id;
+save(); renderHUD(); renderPet(); renderShop(); bounce(); sparkle('✨');
+toast(it.name + ' is yours! Pip is wearing it');
+}
+function setView(v){
+document.querySelectorAll('.view').forEach(el => el.classList.toggle('active', el.id === 'view-' + v));
+document.querySelectorAll('.nav-item').forEach(n => n.classList.toggle('active', n.dataset.view === v));
+$('hero').classList.toggle('compact', v !== 'home');
+if(v === 'stats') renderStats();
+window.scrollTo(0, 0);
+}
+function setShopTab(t){ shopTab = t; renderShop(); }
+document.querySelectorAll('.quest-card').forEach(c => c.addEventListener('click', completeQuest));
+$('btnMeal').addEventListener('click', logMeal);
+$('btnWorkout').addEventListener('click', logWorkout);
+$('btnFeed').addEventListener('click', feed);
+$('btnPlay').addEventListener('click', play);
+$('btnDress').addEventListener('click', () => { setView('shop'); setShopTab('closet'); });
+$('tabShop').addEventListener('click', () => setShopTab('shop'));
+$('tabCloset').addEventListener('click', () => setShopTab('closet'));
+$('shopBody').addEventListener('click', e => {
+const b = e.target.closest('button[data-act]'); if(!b) return;
+if(b.dataset.act === 'buy') buy(b.dataset.id); else equip(b.dataset.id);
+});
+document.querySelectorAll('.nav-item').forEach(n => n.addEventListener('click', () => setView(n.dataset.view)));
+document.querySelectorAll('#metricSeg button').forEach(b => b.addEventListener('click', () => { metric = b.dataset.m; renderStats(); }));
+$('plot').addEventListener('click', e => { const b = e.target.closest('.bar-col'); if(b){ selDay = b.dataset.k; renderStats(); } });
+$('plot').addEventListener('mouseover', e => { const b = e.target.closest('.bar-col'); if(b && b.dataset.k !== selDay){ selDay = b.dataset.k; renderStats(); } });
+$('tableToggle').addEventListener('click', () => {
+const open = $('chartTable').hidden; $('chartTable').hidden = !open;
+$('tableToggle').textContent = open ? 'Hide table' : 'View as table'; $('tableToggle').setAttribute('aria-expanded', open);
+});
+$('petSvg').addEventListener('click', poke);
+$('petSvg').addEventListener('keydown', e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); poke(); } });
+$('lvlClose').addEventListener('click', closeModal);
+$('lvlShop').addEventListener('click', () => { closeModal(); setView('shop'); setShopTab('shop'); });
+document.addEventListener('keydown', e => { if(e.key === 'Escape' && $('levelOverlay').classList.contains('show')) closeModal(); });
+function tick(){
+if(dayKey() !== S.dayKey){ rollover(); save(); renderAll(); flushNotices(); }
+else renderMood();
+}
+setInterval(tick, 60000);
+document.addEventListener('visibilitychange', () => { if(!document.hidden) tick(); });
+rollover(); save(); renderAll();
+if(!S.setup) openSetup(true); else setTimeout(flushNotices, 600);
+})();
