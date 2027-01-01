@@ -139,20 +139,38 @@ def main():
         cone(f"EarRim_{s}", "fur_dark", (ex_,0.02,1.77), 0.27, 0.52, piv, scale=(1,0.5,1), verts=24)
         cone(f"EarInner_{s}", "ear_inner", (ex_,-0.105,1.69), 0.14, 0.32, piv, scale=(1,0.4,1), verts=24)
 
-    # ---- tail (bigger, bushier, cream tip with a zigzag edge)
+    # ---- tail: one smooth bushy mesh, curled to the side, cream tip with a zigzag edge (two materials on one surface)
     T = -0.70
     ax = Vector((0, math.sin(-T), math.cos(T)))
     tc = Vector((0.14,0.54,0.58))
-    sphere("Tail", "fur", (tc.x,tc.y,tc.z), (0.30,0.30,0.66), tailP, (T,0,0))
-    tip = tc + ax*0.46
-    sphere("TailTip", "fur_light", (tip.x,tip.y,tip.z), (0.27,0.28,0.27), tailP, (T,0,0))
-    exv = Vector((1,0,0)); eyv = Vector((0,ax.z,-ax.y))
-    base = tip - ax*0.20
-    for k in range(10):
-        a = k * math.tau / 10
-        depth = 0.26 if k % 2 == 0 else 0.15
-        p = base + exv*math.cos(a)*0.15 + eyv*math.sin(a)*0.15 - ax*(depth/2 - 0.04)
-        cone(f"TailZig_{k}", "fur_light", (p.x,p.y,p.z), 0.085, depth, tailP, (T+math.pi,0,0), verts=12)
+    tail = sphere("Tail", "fur", (tc.x,tc.y,tc.z), (0.30,0.30,0.66), tailP, (T,0,0))
+    try:
+        import bmesh
+        bpy.ops.object.select_all(action='DESELECT'); tail.select_set(True)
+        bpy.context.view_layer.objects.active = tail
+        bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+        tail.data.remesh_voxel_size = 0.027
+        bpy.ops.object.voxel_remesh()
+        CURL = 0.30
+        bm = bmesh.new(); bm.from_mesh(tail.data)
+        for v in bm.verts:
+            k = (v.co.dot(ax) + 0.66) / 1.32
+            v.co.x += CURL * k * k
+        bm.to_mesh(tail.data); bm.free()
+        sm = tail.modifiers.new("sm", "SMOOTH"); sm.factor = 0.8; sm.iterations = 4
+        bpy.ops.object.modifier_apply(modifier="sm")
+        tail.data.materials.append(mats["fur_light"])
+        exv = Vector((1,0,0)); eyv = Vector((0, ax.z, -ax.y))
+        for poly in tail.data.polygons:
+            c = poly.center; t = c.dot(ax); k = (t + 0.66) / 1.32
+            cx = c.x - CURL * k * k
+            ang = math.atan2(c.dot(eyv), cx)
+            zig = abs(((ang / math.tau) * 5.0) % 1.0 - 0.5) * 2.0
+            poly.material_index = 1 if t > 0.10 + 0.22 * zig else 0
+        smooth(tail)
+        log("tail built:", len(tail.data.polygons), "faces")
+    except Exception:
+        log("tail failed:\n" + traceback.format_exc())
 
     # ---- accessories (separate objects, hidden in renders; the web page toggles them by name)
     cone("hat_crown", "gold", (0,0,1.80), 0.40, 0.30, head, (0,0,0), verts=5)
