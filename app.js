@@ -13,7 +13,7 @@ const STAGES = [{lvl:1,name:'Kit',icon:'🌱'},{lvl:5,name:'Fox',icon:'🦊'},{l
 const stageOf = l => { let n = 1; STAGES.forEach((s,i) => { if(l >= s.lvl) n = i+1; }); return n; };
 const CATS = [['hat','Hats'],['face','Eyewear'],['neck','Neckwear'],['bg','Backgrounds']];
 const ITEMS = [
-{id:'bow', cat:'hat', name:'Polka bow', icon:'🎀', cost:60, lvl:1},
+{id:'bow', cat:'hat', name:'Star bow', icon:'🎀', cost:60, lvl:1},
 {id:'party', cat:'hat', name:'Party hat', icon:'🥳', cost:80, lvl:1},
 {id:'beanie', cat:'hat', name:'Cozy beanie', icon:'🧢', cost:120, lvl:2},
 {id:'crown', cat:'hat', name:'Gold crown', icon:'👑', cost:300, lvl:4},
@@ -133,20 +133,22 @@ if(hearts() >= 4) return 'ecstatic';
 if(dailyScore() > 0) return 'happy';
 return 'neutral';
 }
-const STROKE = 'stroke="#2B2320" stroke-width="4" stroke-linecap="round" fill="none"';
+const DKC = '#3F2920', CRC = '#FDF0DC';
+const STROKE = 'stroke="'+DKC+'" stroke-width="14" stroke-linecap="round" fill="none"';
+const EYE_OPEN = '<ellipse cx="415" cy="522" rx="52" ry="78" fill="'+DKC+'"/><ellipse cx="714" cy="526" rx="54" ry="78" fill="'+DKC+'"/><circle cx="430" cy="482" r="18" fill="'+CRC+'"/><circle cx="730" cy="486" r="18" fill="'+CRC+'"/>';
 const EYES = {
-open: '<ellipse cx="80" cy="102" rx="9" ry="11" fill="#2B2320"/><ellipse cx="120" cy="102" rx="9" ry="11" fill="#2B2320"/><circle cx="83" cy="98" r="2.4" fill="#fff"/><circle cx="123" cy="98" r="2.4" fill="#fff"/>',
-happy: '<path d="M70 106 Q80 92 90 106" '+STROKE+'/><path d="M110 106 Q120 92 130 106" '+STROKE+'/><circle cx="64" cy="122" r="7" fill="#FF8A8A" opacity=".5"/><circle cx="136" cy="122" r="7" fill="#FF8A8A" opacity=".5"/>',
-sleep: '<path d="M70 100 Q80 110 90 100" '+STROKE+'/><path d="M110 100 Q120 110 130 100" '+STROKE+'/>',
-sad: '<ellipse cx="80" cy="104" rx="9" ry="11" fill="#2B2320"/><ellipse cx="120" cy="104" rx="9" ry="11" fill="#2B2320"/><circle cx="83" cy="100" r="3" fill="#fff"/><circle cx="123" cy="100" r="3" fill="#fff"/><path d="M68 92 L90 86" stroke="#2B2320" stroke-width="3" stroke-linecap="round"/><path d="M132 92 L110 86" stroke="#2B2320" stroke-width="3" stroke-linecap="round"/><path d="M72 118 Q68 126 72 130 Q76 126 72 118Z" fill="#7FC8D9"/>'
+open: EYE_OPEN,
+happy: '<path d="M345 545 Q415 455 485 545" '+STROKE+'/><path d="M645 550 Q714 460 784 550" '+STROKE+'/>',
+sleep: '<path d="M345 515 Q415 575 485 515" '+STROKE+'/><path d="M645 520 Q714 580 784 520" '+STROKE+'/>',
+sad: EYE_OPEN.replace(/cy="522"/,'cy="530"').replace(/cy="526"/,'cy="534"')+'<path d="M340 455 Q410 440 485 410" '+STROKE.replace('14','11')+'/><path d="M785 460 Q715 445 645 415" '+STROKE.replace('14','11')+'/><path d="M362 618 Q332 655 362 680 Q392 655 362 618Z" fill="#2DB5A8"/>'
 };
 const MOUTHS = {
-smile: '<path d="M100 130 Q100 138 88 138" '+STROKE.replace('width="4"','width="2.5"')+'/><path d="M100 130 Q100 138 112 138" '+STROKE.replace('width="4"','width="2.5"')+'/>',
-big: '<path d="M86 132 Q100 154 114 132 Z" fill="#7A2E2E"/><path d="M93 142 Q100 148 107 142 Q100 138 93 142Z" fill="#FF8A8A"/>',
-sleep: '<path d="M94 136 Q100 140 106 136" '+STROKE.replace('width="4"','width="2.5"')+'/>',
-oh: '<ellipse cx="100" cy="139" rx="5" ry="6" fill="#7A2E2E"/>',
-pant: '<path d="M100 130 Q100 138 88 138" '+STROKE.replace('width="4"','width="2.5"')+'/><path d="M100 130 Q100 138 112 138" '+STROKE.replace('width="4"','width="2.5"')+'/><path d="M94 138 Q100 154 106 138 Z" fill="#FF8A8A"/>',
-frown: '<path d="M88 144 Q100 134 112 144" '+STROKE.replace('width="4"','width="2.5"')+'/>'
+smile: '<path d="M505 662 Q515 694 558 696 Q600 694 611 662" '+STROKE.replace('14','13')+'/>',
+big: '<path d="M480 655 Q558 775 636 655 Z" fill="#7A2E2E"/><path d="M515 718 Q558 750 601 718 Q558 690 515 718Z" fill="#FF8A8A"/>',
+sleep: '<path d="M518 676 Q558 700 598 676" '+STROKE.replace('14','12')+'/>',
+oh: '<ellipse cx="558" cy="695" rx="28" ry="36" fill="#7A2E2E"/><ellipse cx="558" cy="708" rx="14" ry="14" fill="#FF8A8A"/>',
+pant: '<path d="M488 655 Q558 690 628 655" '+STROKE.replace('14','13')+'/><path d="M520 672 Q518 742 558 748 Q598 742 596 672Z" fill="#FF8A8A"/><path d="M558 690 V725" stroke="#E56F6F" stroke-width="7" stroke-linecap="round"/>',
+frown: '<path d="M505 715 Q558 660 611 715" '+STROKE.replace('14','13')+'/>'
 };
 const MOOD = {
 neutral: {eyes:'open', mouth:'smile', thought:'', line:'Ready when you are. Start with a glass of water?'},
@@ -155,18 +157,28 @@ ecstatic: {eyes:'happy', mouth:'big', thought:'✨', line:"Pip is thrilled. You 
 sleepy: {eyes:'sleep', mouth:'sleep', thought:'💤', line:"Pip is asleep. Anything you log still counts."},
 hungry: {eyes:'open', mouth:'oh', thought:'🍎', line:'Pip is hungry. Log a meal!'},
 thirsty: {eyes:'open', mouth:'pant', thought:'💧', line:'Pip is thirsty. Have some water!'},
-lonely: {eyes:'sad', mouth:'frown', thought:'🥺', line:'Pip missed you. Do one thing to start a new streak.'}
+lonely: {eyes:'sad', mouth:'frown', thought:'☁️', line:'Pip missed you. Do one thing to start a new streak.'}
 };
+const VB_STD = '110 -70 1060 1300', VB_MYSTIC = '-80 -120 1300 1370';
 function renderPet(){
+const svg = $('petSvg');
+let hat = false;
 document.querySelectorAll('#petSvg .acc').forEach(g => {
 const id = g.dataset.id;
-g.style.display = (S.equipped.hat === id || S.equipped.face === id || S.equipped.neck === id) ? '' : 'none';
+const on = (S.equipped.hat === id || S.equipped.face === id || S.equipped.neck === id);
+g.style.display = on ? '' : 'none';
+if(on && id === S.equipped.hat) hat = true;
 });
-$('petSvg').classList.toggle('hide-ears', S.equipped.hat === 'beanie');
+svg.classList.toggle('has-hat', hat);
 $('hero').dataset.bg = S.equipped.bg || 'forest';
 const st = stageOf(S.level);
 $('petWrap').dataset.stage = st;
-document.querySelectorAll('#petSvg .evo').forEach(g => { g.style.display = st >= +g.dataset.min ? '' : 'none'; });
+document.querySelectorAll('#petSvg .evo').forEach(g => { g.style.display = (st >= +g.dataset.min && st <= +(g.dataset.max || 9)) ? '' : 'none'; });
+svg.setAttribute('viewBox', st >= 4 ? VB_MYSTIC : VB_STD);
+const kit = st === 1;
+$('tailG').setAttribute('transform', kit ? 'translate(400,595) scale(.5)' : '');
+$('bodyG').setAttribute('transform', kit ? 'translate(155,338) scale(.72)' : '');
+$('headG').setAttribute('transform', kit ? 'translate(0,114)' : '');
 }
 function renderMood(){
 const m = computeMood(), c = MOOD[m];
