@@ -1,4 +1,4 @@
-import { Group, Scene, PerspectiveCamera, WebGLRenderer, HemisphereLight, DirectionalLight, AnimationMixer, LoopRepeat, Clock, Color, Box3, Vector3, PCFSoftShadowMap } from 'three';
+import { Group, Scene, PerspectiveCamera, WebGLRenderer, HemisphereLight, DirectionalLight, AnimationMixer, LoopRepeat, Clock, Color, Box3, Vector3, PCFSoftShadowMap, MeshPhysicalMaterial, SRGBColorSpace } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 const $ = id => document.getElementById(id);
@@ -16,6 +16,7 @@ const scene = new Scene();
 const cam = new PerspectiveCamera(32, 1, 0.1, 50);
 scene.add(new HemisphereLight(0xffffff, 0xd6e4d9, 1.2));
 const sun = new DirectionalLight(0xffffff, 1.7); sun.position.set(2.5, 4, 4); scene.add(sun);
+const rim = new DirectionalLight(0xffe6cc, 0.9); rim.position.set(-3, 2.5, -3); scene.add(rim);
 
 function resize(){
   const w = $('stage').clientWidth, h = $('stage').clientHeight;
@@ -34,6 +35,15 @@ new GLTFLoader().load('pip.glb', gltf => {
   const dist = (size.y * 0.62) / Math.tan(cam.fov * Math.PI / 360) + size.z;
   cam.position.set(0, size.y * 0.05, dist); cam.lookAt(0, 0, 0);
   ['hat_crown','hat_beanie','glasses_round_L','glasses_round_R'].forEach(n => { const o = pip.getObjectByName(n); if(o) o.visible = false; });
+  // soft vinyl-toy look: swap to physical materials with a gentle clearcoat (names kept so fur colours still swap)
+  const conv = new Map();
+  pip.traverse(o => { if(o.isMesh && o.material){
+    const m = o.material; if(!conv.has(m)){
+      const glossy = m.name === 'eye' || m.name === 'shine';
+      const n = new MeshPhysicalMaterial({color: m.color.clone(), roughness: glossy ? 0.15 : 0.62, metalness: 0, clearcoat: glossy ? 1 : 0.35, clearcoatRoughness: 0.35, sheen: glossy ? 0 : 0.5, sheenRoughness: 0.6, sheenColor: m.color.clone().lerp(new Color('#ffffff'), 0.5)});
+      n.name = m.name; conv.set(m, n);
+    } o.material = conv.get(m);
+  }});
   mixer = new AnimationMixer(pip);
   gltf.animations.forEach(a => { actions[a.name] = mixer.clipAction(a); actions[a.name].setLoop(LoopRepeat, Infinity); });
   play('idle');

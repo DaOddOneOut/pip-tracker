@@ -79,68 +79,72 @@ def main():
     earRP = empty("EarR_Pivot", ( 0.40,0.02,1.55), head)
     earLP.rotation_euler = (0, -0.28, 0); earRP.rotation_euler = (0, 0.28, 0)
 
-    # ---- body (slimmer and taller, with visible legs)
-    body = sphere("Body", "fur", (0,0,0.66), (0.34,0.30,0.44), root)
-    sphere("Belly", "fur_light", (0,-0.19,0.62), (0.24,0.16,0.33), root)
-    sphere("Leg_L", "fur", (-0.15,-0.04,0.27), (0.12,0.12,0.20), root)
-    sphere("Leg_R", "fur", ( 0.15,-0.04,0.27), (0.12,0.12,0.20), root)
-    armL = sphere("Arm_L", "fur", (-0.31,-0.10,0.70), (0.075,0.075,0.20), root, (0,0.12,0))
-    armR = sphere("Arm_R", "fur", ( 0.31,-0.10,0.70), (0.075,0.075,0.20), root, (0,-0.12,0))
-    sphere("Paw_L", "fur_dark", (-0.33,-0.10,0.53), (0.085,0.085,0.08), root)
-    sphere("Paw_R", "fur_dark", ( 0.33,-0.10,0.53), (0.085,0.085,0.08), root)
+    # ---- body (rounder, softer, visible legs)
+    body = sphere("Body", "fur", (0,0,0.66), (0.38,0.33,0.44), root)
+    sphere("Belly", "fur_light", (0,-0.21,0.62), (0.27,0.17,0.34), root)
+    sphere("Leg_L", "fur", (-0.15,-0.04,0.27), (0.13,0.13,0.20), root)
+    sphere("Leg_R", "fur", ( 0.15,-0.04,0.27), (0.13,0.13,0.20), root)
+    armL = sphere("Arm_L", "fur", (-0.34,-0.10,0.70), (0.08,0.08,0.20), root, (0,0.12,0))
+    armR = sphere("Arm_R", "fur", ( 0.34,-0.10,0.70), (0.08,0.08,0.20), root, (0,-0.12,0))
+    sphere("Paw_L", "fur_dark", (-0.36,-0.10,0.53), (0.09,0.09,0.08), root)
+    sphere("Paw_R", "fur_dark", ( 0.36,-0.10,0.53), (0.09,0.09,0.08), root)
     sphere("Foot_L", "fur_dark", (-0.15,-0.10,0.09), (0.13,0.17,0.08), root)
     sphere("Foot_R", "fur_dark", ( 0.15,-0.10,0.09), (0.13,0.17,0.08), root)
 
-    # ---- head (wider, with a cream muzzle that blends into spiky cheek tufts)
-    sphere("HeadMesh", "fur", (0,0,1.21), (0.68,0.52,0.46), head)
-    sphere("Muzzle", "fur_light", (0,-0.38,1.06), (0.36,0.20,0.17), head)
-    sphere("CheekFluff_L", "fur_light", (-0.44,-0.20,1.08), (0.22,0.18,0.15), head)
-    sphere("CheekFluff_R", "fur_light", ( 0.44,-0.20,1.08), (0.22,0.18,0.15), head)
+    # ---- head (flatter and wider; cheeks blend into the muzzle)
+    sphere("HeadMesh", "fur", (0,0,1.20), (0.72,0.52,0.44), head)
+    sphere("Muzzle", "fur_light", (0,-0.38,1.05), (0.40,0.21,0.17), head)
+    sphere("CheekFluff_L", "fur_light", (-0.46,-0.18,1.07), (0.26,0.20,0.16), head)
+    sphere("CheekFluff_R", "fur_light", ( 0.46,-0.18,1.07), (0.26,0.20,0.16), head)
     for side, sx in (("L",-1),("R",1)):
-        for k,(z,tilt) in enumerate(((1.03,0.5),(1.14,0.15))):
+        for k,(z,tilt) in enumerate(((1.00,0.6),(1.08,0.3),(1.16,0.0))):
             th = sx*(math.pi/2 + tilt)
-            bx = 0.54 - 0.02*k
+            bx = 0.60 - 0.02*k
             d = Vector((math.sin(th), 0, math.cos(th)))
-            c = Vector((sx*bx, -0.12, z)) + d*0.12
-            cone(f"Tuft_{side}{k}", "fur_light", (c.x, c.y, c.z), 0.12, 0.24, head, (0, th, 0), verts=10)
-    sphere("Nose", "fur_dark", (0,-0.55,1.14), (0.065,0.05,0.05), head)
-    sphere("Blush_L", "blush", (-0.40,-0.42,1.10), (0.09,0.025,0.06), head, (0,0,0.3))
-    sphere("Blush_R", "blush", ( 0.40,-0.42,1.10), (0.09,0.025,0.06), head, (0,0,-0.3))
-    eyeL = sphere("Eye_L", "eye", (-0.25,-0.47,1.24), (0.115,0.06,0.125), head)
-    eyeR = sphere("Eye_R", "eye", ( 0.25,-0.47,1.24), (0.115,0.06,0.125), head)
-    sphere("EyeShine_L", "shine", (-0.275,-0.522,1.285), (0.036,0.018,0.036), head)
-    sphere("EyeShine_R", "shine", ( 0.225,-0.522,1.285), (0.036,0.018,0.036), head)
-    sphere("Brow_L", "fur_light", (-0.25,-0.43,1.40), (0.075,0.03,0.022), head, (0,0,0.12))
-    sphere("Brow_R", "fur_light", ( 0.25,-0.43,1.40), (0.075,0.03,0.022), head, (0,0,-0.12))
-    # ears: broad, flattened, dark tips, soft pink inside
+            c = Vector((sx*bx, -0.13, z)) + d*0.07
+            cone(f"Tuft_{side}{k}", "fur_light", (c.x, c.y, c.z), 0.115, 0.21, head, (0, th, 0), verts=14, scale=(1,0.7,1))
+    sphere("Nose", "fur_dark", (0,-0.55,1.13), (0.065,0.05,0.05), head)
+    sphere("Blush_L", "blush", (-0.42,-0.42,1.09), (0.09,0.025,0.06), head, (0,0,0.3))
+    sphere("Blush_R", "blush", ( 0.42,-0.42,1.09), (0.09,0.025,0.06), head, (0,0,-0.3))
+    eyeL = sphere("Eye_L", "eye", (-0.26,-0.47,1.23), (0.115,0.06,0.125), head)
+    eyeR = sphere("Eye_R", "eye", ( 0.26,-0.47,1.23), (0.115,0.06,0.125), head)
+    sphere("EyeShine_L", "shine", (-0.285,-0.522,1.275), (0.036,0.018,0.036), head)
+    sphere("EyeShine_R", "shine", ( 0.235,-0.522,1.275), (0.036,0.018,0.036), head)
+    sphere("Brow_L", "fur_light", (-0.26,-0.43,1.39), (0.075,0.03,0.022), head, (0,0,0.12))
+    sphere("Brow_R", "fur_light", ( 0.26,-0.43,1.39), (0.075,0.03,0.022), head, (0,0,-0.12))
+    # ears: three nested layers give a smooth dark rim, orange face and pink inside
     for s, sx, piv in (("L",-1,earLP),("R",1,earRP)):
-        cone(f"Ear_{s}", "fur", (sx*0.42,0.02,1.77), 0.27, 0.50, piv, scale=(1,0.5,1))
-        cone(f"EarTip_{s}", "fur_dark", (sx*0.42,0.02,1.93), 0.163, 0.20, piv, scale=(1,0.5,1))
-        cone(f"EarInner_{s}", "ear_inner", (sx*0.42,-0.075,1.72), 0.16, 0.36, piv, scale=(1,0.4,1))
+        ex_ = sx*0.44
+        cone(f"Ear_{s}", "fur", (ex_,-0.02,1.74), 0.22, 0.46, piv, scale=(1,0.5,1), verts=24)
+        cone(f"EarRim_{s}", "fur_dark", (ex_,0.02,1.77), 0.27, 0.52, piv, scale=(1,0.5,1), verts=24)
+        cone(f"EarInner_{s}", "ear_inner", (ex_,-0.105,1.69), 0.14, 0.32, piv, scale=(1,0.4,1), verts=24)
 
-    # ---- tail (big, low, cream zigzag tip)
-    sphere("Tail", "fur", (0.12,0.51,0.56), (0.25,0.26,0.60), tailP, (-0.55,0,0))
-    sphere("TailTip", "fur_light", (0.12,0.80,1.04), (0.22,0.23,0.24), tailP, (-0.55,0,0))
-    ex = Vector((1,0,0)); ey = Vector((0,0.853,-0.523))
-    base = Vector((0.12,0.70,0.88))
-    for k in range(8):
-        a = k * math.tau / 8
-        p = base + ex*math.cos(a)*0.16 + ey*math.sin(a)*0.17
-        depth = 0.24 if k % 2 == 0 else 0.15
-        p = p + Vector((0,-0.523,-0.853))*(depth/2 - 0.05)
-        cone(f"TailZig_{k}", "fur_light", (p.x,p.y,p.z), 0.10, depth, tailP, (-0.55+math.pi,0,0), verts=8)
+    # ---- tail (bigger, bushier, cream tip with a zigzag edge)
+    T = -0.70
+    ax = Vector((0, math.sin(-T), math.cos(T)))
+    tc = Vector((0.14,0.54,0.58))
+    sphere("Tail", "fur", (tc.x,tc.y,tc.z), (0.30,0.30,0.66), tailP, (T,0,0))
+    tip = tc + ax*0.46
+    sphere("TailTip", "fur_light", (tip.x,tip.y,tip.z), (0.27,0.28,0.27), tailP, (T,0,0))
+    exv = Vector((1,0,0)); eyv = Vector((0,ax.z,-ax.y))
+    base = tip - ax*0.20
+    for k in range(10):
+        a = k * math.tau / 10
+        depth = 0.26 if k % 2 == 0 else 0.15
+        p = base + exv*math.cos(a)*0.15 + eyv*math.sin(a)*0.15 - ax*(depth/2 - 0.04)
+        cone(f"TailZig_{k}", "fur_light", (p.x,p.y,p.z), 0.085, depth, tailP, (T+math.pi,0,0), verts=12)
 
     # ---- accessories (separate objects, hidden in renders; the web page toggles them by name)
-    cone("hat_crown", "gold", (0,0,1.83), 0.40, 0.30, head, (0,0,0), verts=5)
+    cone("hat_crown", "gold", (0,0,1.80), 0.40, 0.30, head, (0,0,0), verts=5)
     bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=12, radius=1)
     bn = bpy.context.active_object; bn.name = "hat_beanie"; bn.data.materials.append(mats["beanie"]); smooth(bn)
-    bn.parent = head; bn.location = Vector((0,0,1.64)) - head.matrix_world.translation; bn.scale = (0.60,0.50,0.34)
+    bn.parent = head; bn.location = Vector((0,0,1.62)) - head.matrix_world.translation; bn.scale = (0.64,0.50,0.34)
     bpy.ops.mesh.primitive_torus_add(major_radius=0.15, minor_radius=0.02, major_segments=32, minor_segments=8)
     gl = bpy.context.active_object; gl.name = "glasses_round_L"; gl.data.materials.append(mats["glass_frame"])
-    gl.parent = head; gl.location = Vector((-0.25,-0.53,1.24)) - head.matrix_world.translation; gl.rotation_euler = (math.pi/2,0,0)
+    gl.parent = head; gl.location = Vector((-0.26,-0.53,1.23)) - head.matrix_world.translation; gl.rotation_euler = (math.pi/2,0,0)
     bpy.ops.mesh.primitive_torus_add(major_radius=0.15, minor_radius=0.02, major_segments=32, minor_segments=8)
     gr = bpy.context.active_object; gr.name = "glasses_round_R"; gr.data.materials.append(mats["glass_frame"])
-    gr.parent = head; gr.location = Vector(( 0.25,-0.53,1.24)) - head.matrix_world.translation; gr.rotation_euler = (math.pi/2,0,0)
+    gr.parent = head; gr.location = Vector(( 0.26,-0.53,1.23)) - head.matrix_world.translation; gr.rotation_euler = (math.pi/2,0,0)
     bpy.context.view_layer.update()
     acc = [bpy.data.objects[n] for n in ("hat_crown","hat_beanie","glasses_round_L","glasses_round_R")]
     for a in acc: a.hide_render = True; a.hide_viewport = True
