@@ -11,7 +11,16 @@ const xpNeeded = l => 100 + (l-1) * 50;
 const CAPS = { feeds:3, plays:3, meals:5, workouts:3 };
 const STAGES = [{lvl:1,name:'Kit',icon:'🌱'},{lvl:5,name:'Fox',icon:'🦊'},{lvl:10,name:'Spirit Fox',icon:'✨'},{lvl:20,name:'Mystic Fox',icon:'🌟'}];
 const stageOf = l => { let n = 1; STAGES.forEach((s,i) => { if(l >= s.lvl) n = i+1; }); return n; };
-const CATS = [['hat','Hats'],['face','Eyewear'],['neck','Neckwear'],['bg','Backgrounds']];
+const CATS = [['hat','Hats'],['face','Eyewear'],['neck','Neckwear'],['fur','Fur colours'],['bg','Backgrounds']];
+const FURS = {
+classic:{f:'#F08942',s:'#E57D38',c:'#FDF0DC',t:'#FDF0DC'},
+honey:{f:'#F5AC4A',s:'#E4962F',c:'#FFF3DC',t:'#FFF3DC'},
+ember:{f:'#DE5F2E',s:'#C44A20',c:'#FDEBD6',t:'#FDEBD6'},
+cinnamon:{f:'#B8683B',s:'#A05530',c:'#F7E6D0',t:'#F7E6D0'},
+arctic:{f:'#ECE6DB',s:'#D2CBBE',c:'#FFFDF8',t:'#BFD9EA'},
+silver:{f:'#A9AEB5',s:'#8F959D',c:'#F0EEEA',t:'#F4F1EC'}
+};
+const ALWAYS = ['bg','fur'];
 const ITEMS = [
 {id:'bow', cat:'hat', name:'Star bow', icon:'🎀', cost:60, lvl:1},
 {id:'party', cat:'hat', name:'Party hat', icon:'🥳', cost:80, lvl:1},
@@ -21,6 +30,12 @@ const ITEMS = [
 {id:'shades', cat:'face', name:'Sunnies', icon:'🕶️', cost:140, lvl:2},
 {id:'scarf', cat:'neck', name:'Red scarf', icon:'🧣', cost:100, lvl:1},
 {id:'bowtie', cat:'neck', name:'Bow tie', icon:'👔', cost:110, lvl:2},
+{id:'classic', cat:'fur', name:'Classic', swatch:'linear-gradient(135deg,#F08942 60%,#FDF0DC 60%)', cost:0, lvl:1},
+{id:'honey', cat:'fur', name:'Honey', swatch:'linear-gradient(135deg,#F5AC4A 60%,#FFF3DC 60%)', cost:70, lvl:1},
+{id:'ember', cat:'fur', name:'Ember', swatch:'linear-gradient(135deg,#DE5F2E 60%,#FDEBD6 60%)', cost:90, lvl:2},
+{id:'cinnamon', cat:'fur', name:'Cinnamon', swatch:'linear-gradient(135deg,#B8683B 60%,#F7E6D0 60%)', cost:90, lvl:2},
+{id:'arctic', cat:'fur', name:'Arctic', swatch:'linear-gradient(135deg,#ECE6DB 60%,#BFD9EA 60%)', cost:200, lvl:3},
+{id:'silver', cat:'fur', name:'Silver', swatch:'linear-gradient(135deg,#A9AEB5 60%,#F4F1EC 60%)', cost:200, lvl:3},
 {id:'forest', cat:'bg', name:'Forest', swatch:'linear-gradient(#2F6B4F,#4C8C68)', cost:0, lvl:1},
 {id:'sunset', cat:'bg', name:'Sunset', swatch:'linear-gradient(#B8432F,#E8843C)', cost:150, lvl:2},
 {id:'night', cat:'bg', name:'Night sky', swatch:'linear-gradient(#1B1F4B,#3B3F9A)', cost:150, lvl:3},
@@ -32,7 +47,7 @@ dayKey:'', lastActive:null,
 glasses:0, meals:0, workouts:0, feeds:0, plays:0, cal:0, burn:0, questsDone:[],
 xp:0, level:1, coins:100,
 streak:0, best:0, freezes:0, broke:false, history:{},
-owned:['forest'], equipped:{hat:null, face:null, neck:null, bg:'forest'},
+owned:['forest','classic'], equipped:{hat:null, face:null, neck:null, fur:'classic', bg:'forest'},
 name:'Pip', waterGoal:8, setup:false, theme:'auto', undo:null
 };
 }
@@ -48,7 +63,7 @@ try{ const p = new Date(raw.day); if(!isNaN(p)) k = dayKey(p); }catch(e){}
 s.dayKey = k; s.lastActive = k || null;
 }
 if(!Array.isArray(s.owned) || !s.owned.includes('forest')) s.owned = ['forest'].concat(Array.isArray(s.owned) ? s.owned : []);
-s.equipped = Object.assign({hat:null, face:null, neck:null, bg:'forest'}, s.equipped || {});
+s.equipped = Object.assign({hat:null, face:null, neck:null, fur:'classic', bg:'forest'}, s.equipped || {});
 if(!Array.isArray(s.questsDone)) s.questsDone = [];
 s.level = Math.max(1, s.level|0);
 s.best = Math.max(s.best|0, s.streak|0);
@@ -66,7 +81,8 @@ s.history = clean;
 const ids = ITEMS.map(i => i.id);
 s.owned = s.owned.filter(x => ids.includes(x));
 if(!s.owned.includes('forest')) s.owned.unshift('forest');
-['hat','face','neck','bg'].forEach(c => { const v = s.equipped[c]; const it = ITEMS.find(i => i.id === v); if(!it || it.cat !== c || !s.owned.includes(v)) s.equipped[c] = c === 'bg' ? 'forest' : null; });
+if(!s.owned.includes('classic')) s.owned.unshift('classic');
+['hat','face','neck','fur','bg'].forEach(c => { const v = s.equipped[c]; const it = ITEMS.find(i => i.id === v); if(!it || it.cat !== c || !s.owned.includes(v)) s.equipped[c] = c === 'bg' ? 'forest' : c === 'fur' ? 'classic' : null; });
 s.questsDone = s.questsDone.filter(q => ['q1','q2','q3','q4'].includes(q));
 if(typeof s.name === 'string') s.name = s.name.replace(/[<>&"]/g, '').trim().slice(0, 12);
 if(!s.undo || typeof s.undo !== 'object') s.undo = null;
@@ -160,7 +176,7 @@ thirsty: {eyes:'open', mouth:'pant', thought:'💧', line:'Pip is thirsty. Have 
 lonely: {eyes:'sad', mouth:'frown', thought:'☁️', line:'Pip missed you. Do one thing to start a new streak.'}
 };
 const VB_STD = '110 -70 1060 1300', VB_MYSTIC = '-60 -100 1260 1320';
-const ART_VB = {bow:'380 120 350 200', party:'395 -75 320 380', beanie:'185 20 740 450', crown:'320 0 470 300', round:'235 415 655 220', shades:'235 440 655 220', scarf:'265 770 560 330', bowtie:'385 770 320 130'};
+const ART_VB = {bow:'330 90 450 260', party:'380 -80 350 410', beanie:'225 30 660 420', crown:'320 20 470 300', round:'225 410 680 230', shades:'235 440 655 220', scarf:'270 760 550 350', bowtie:'350 790 390 170'};
 function itemArt(it){
 const g = document.querySelector('#petSvg .acc[data-id="' + it.id + '"]');
 if(!g || !ART_VB[it.id]) return it.icon;
@@ -177,6 +193,8 @@ g.style.display = on ? '' : 'none';
 if(on && id === S.equipped.hat) hat = true;
 });
 svg.classList.toggle('has-hat', hat);
+const fc = FURS[S.equipped.fur] || FURS.classic;
+svg.style.setProperty('--fur', fc.f); svg.style.setProperty('--fur2', fc.s); svg.style.setProperty('--cr', fc.c); svg.style.setProperty('--tip', fc.t);
 $('hero').dataset.bg = S.equipped.bg || 'forest';
 const st = stageOf(S.level);
 $('petWrap').dataset.stage = st;
@@ -250,7 +268,7 @@ const owned = S.owned.includes(it.id), eq = S.equipped[it.cat] === it.id;
 const prev = it.swatch ? '<div class="swatch" style="background:' + it.swatch + '"></div>' : '<div class="prev">' + itemArt(it) + '</div>';
 let btn;
 if(closet){
-if(eq) btn = it.cat === 'bg' ? '<button class="btn-item on" disabled>Equipped ✓</button>' : '<button class="btn-item on" data-act="equip" data-id="' + it.id + '">Take off</button>';
+if(eq) btn = ALWAYS.includes(it.cat) ? '<button class="btn-item on" disabled>Equipped ✓</button>' : '<button class="btn-item on" data-act="equip" data-id="' + it.id + '">Take off</button>';
 else btn = '<button class="btn-item equip" data-act="equip" data-id="' + it.id + '">Equip</button>';
 } else if(owned) btn = '<button class="btn-item on" disabled>Owned ✓</button>';
 else if(S.level < it.lvl) btn = '<button class="btn-item" disabled>🔒 Level ' + it.lvl + '</button>';
@@ -595,7 +613,7 @@ location.reload();
 function poke(){ bounce(); sparkle('💗'); }
 function equip(id){
 const it = ITEMS.find(i => i.id === id); if(!it || !S.owned.includes(id)) return;
-S.equipped[it.cat] = (S.equipped[it.cat] === id && it.cat !== 'bg') ? null : id;
+S.equipped[it.cat] = (S.equipped[it.cat] === id && !ALWAYS.includes(it.cat)) ? null : id;
 save(); renderPet(); renderShop(); bounce();
 }
 function buy(id){
