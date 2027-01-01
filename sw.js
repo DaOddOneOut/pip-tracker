@@ -1,6 +1,6 @@
 // Pip service worker: the app shell and fonts are cached so Pip opens and works with no connection.
 // Bump VERSION when you deploy a new version so old files are replaced.
-const VERSION = 'pip-v11';
+const VERSION = 'pip-v12';
 const FONTS = 'pip-fonts-v1';
 const ASSETS = [
   './', './index.html', './app.js', './manifest.webmanifest',
@@ -38,6 +38,7 @@ self.addEventListener('fetch', e => {
   if(req.method !== 'GET') return;
   const url = new URL(req.url);
   if(url.origin === location.origin){
+    if(url.pathname.startsWith('/api/')) return;
     staleWhileRevalidate(e, VERSION, r => r.mode === 'navigate' ? caches.match('./index.html') : Response.error());
   } else if(url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com'){
     staleWhileRevalidate(e, FONTS, () => Response.error());

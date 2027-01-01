@@ -197,18 +197,18 @@ const c = g.cloneNode(true); c.style.display = '';
 return '<svg class="pv" viewBox="' + ART_VB[it.id] + '" aria-hidden="true">' + c.outerHTML + '</svg>';
 }
 function renderPet(){
-const svg = $('petSvg');
+const svg = $('petSvg'); const E = EQ();
 let hat = false;
 document.querySelectorAll('#petSvg .acc').forEach(g => {
 const id = g.dataset.id;
-const on = (S.equipped.hat === id || S.equipped.face === id || S.equipped.neck === id);
+const on = (E.hat === id || E.face === id || E.neck === id);
 g.style.display = on ? '' : 'none';
-if(on && id === S.equipped.hat) hat = true;
+if(on && id === E.hat) hat = true;
 });
 svg.classList.toggle('has-hat', hat);
-const fc = FURS[S.equipped.fur] || FURS.classic;
+const fc = FURS[E.fur] || FURS.classic;
 svg.style.setProperty('--fur', fc.f); svg.style.setProperty('--fur2', fc.s); svg.style.setProperty('--cr', fc.c); svg.style.setProperty('--tip', fc.t);
-$('hero').dataset.bg = S.equipped.bg || 'forest';
+$('hero').dataset.bg = E.bg || 'forest';
 const st = stageOf(S.level);
 $('petWrap').dataset.stage = st;
 document.querySelectorAll('#petSvg .evo').forEach(g => { g.style.display = (st >= +g.dataset.min && st <= +(g.dataset.max || 9)) ? '' : 'none'; });
@@ -217,7 +217,7 @@ const kit = st === 1;
 $('tailG').setAttribute('transform', kit ? 'translate(400,595) scale(.5)' : '');
 $('bodyG').setAttribute('transform', kit ? 'translate(155,338) scale(.72)' : '');
 $('headG').setAttribute('transform', kit ? 'translate(0,114)' : '');
-renderSleep();
+renderSleep(); renderMini();
 }
 function renderMood(){
 const m = computeMood(), c = MOOD[m];
@@ -229,6 +229,7 @@ $('moodLine').textContent = nm(c.line);
 const n = hearts();
 $('hearts').textContent = '❤️'.repeat(n) + '🤍'.repeat(4-n);
 $('hearts').setAttribute('aria-label', n + ' of 4 hearts today');
+renderMini();
 }
 function renderHUD(){
 $('streakCount').textContent = S.streak;
@@ -238,6 +239,7 @@ const need = xpNeeded(S.level);
 $('lvlLabel').textContent = 'Level ' + S.level + ' · ' + STAGES[stageOf(S.level)-1].name;
 $('xpText').textContent = S.xp + ' / ' + need + ' XP';
 $('xpFill').style.width = Math.min(100, S.xp / need * 100) + '%';
+if($('mbFill')){ $('mbFill').style.width = $('xpFill').style.width; $('mbStreak').textContent = S.streak; $('mbCoins').textContent = S.coins; $('mbLvl').textContent = 'Lv ' + S.level + ' · ' + STAGES[stageOf(S.level)-1].name; $('mbName').textContent = $('petName').textContent; }
 $('waterValue').textContent = (S.glasses * 8) + ' oz';
 $('calValue').textContent = S.cal;
 $('mealLabel').textContent = 'Calories eaten · ' + S.meals + (S.meals === 1 ? ' meal' : ' meals');
@@ -275,10 +277,13 @@ const fl = CAPS.feeds - S.feeds, pl = CAPS.plays - S.plays;
 $('feedLeft').textContent = fl + ' left'; $('playLeft').textContent = pl + ' left';
 $('btnFeed').classList.toggle('spent', fl <= 0); $('btnPlay').classList.toggle('spent', pl <= 0);
 }
-let shopTab = 'shop';
+let shopTab = 'shop', previewId = null, curView = 'home', miniOut = false;
+const EQ = () => { const it = previewId && ITEMS.find(i => i.id === previewId); return it ? Object.assign({}, S.equipped, {[it.cat]: it.id}) : S.equipped; };
+function tryOn(id){ previewId = (previewId === id) ? null : id; renderPet(); renderShop(); }
+function clearTry(){ if(!previewId) return; previewId = null; renderPet(); renderShop(); }
 function itemCard(it){
 const closet = shopTab === 'closet';
-const owned = S.owned.includes(it.id), eq = S.equipped[it.cat] === it.id;
+const owned = S.owned.includes(it.id), eq = S.equipped[it.cat] === it.id, trying = previewId === it.id;
 const prev = it.swatch ? '<div class="swatch" style="background:' + it.swatch + '"></div>' : '<div class="prev">' + itemArt(it) + '</div>';
 let btn;
 if(closet){
@@ -288,7 +293,8 @@ else btn = '<button class="btn-item equip" data-act="equip" data-id="' + it.id +
 else if(S.level < it.lvl) btn = '<button class="btn-item" disabled>🔒 Level ' + it.lvl + '</button>';
 else if(S.coins < it.cost) btn = '<button class="btn-item" disabled>🪙 ' + it.cost + '</button><div class="need">Need ' + (it.cost - S.coins) + ' more</div>';
 else btn = '<button class="btn-item" data-act="buy" data-id="' + it.id + '">Buy · 🪙 ' + it.cost + '</button>';
-return '<div class="item">' + prev + '<div class="nm">' + it.name + '</div>' + btn + '</div>';
+const tryBtn = (!closet && !owned) ? '<button class="btn-try" data-act="try" data-id="' + it.id + '" aria-pressed="' + trying + '">' + (trying ? 'Trying on ✓' : '👀 Try on') + '</button>' : '';
+return '<div class="item' + (trying ? ' pv' : '') + '">' + prev + '<div class="nm">' + it.name + '</div>' + btn + tryBtn + '</div>';
 }
 function renderShop(){
 const closet = shopTab === 'closet';
@@ -300,6 +306,8 @@ const list = ITEMS.filter(i => i.cat === cat && (!closet || S.owned.includes(i.i
 if(list.length) html += '<div class="cat-label">' + label + '</div><div class="item-grid">' + list.map(itemCard).join('') + '</div>';
 });
 if(closet && S.owned.length <= 1) html += '<div class="hint">Only the forest so far. Earn coins from water, meals, workouts and quests, then visit the Shop.</div>';
+const pvIt = previewId && ITEMS.find(i => i.id === previewId);
+if(pvIt && !closet) html = '<div class="pv-bar"><span>👀 Pip is trying on <b>' + pvIt.name + '</b>' + (S.owned.includes(pvIt.id) ? '' : ' · 🪙 ' + pvIt.cost) + '</span><button type="button" data-act="untry">Put back</button></div>' + html;
 $('shopBody').innerHTML = html;
 }
 const METRICS = {
@@ -493,9 +501,10 @@ $('logFavWrap').hidden = !fl.length;
 $('logFavs').innerHTML = fl.map(f => '<button type="button" data-fav="' + f.id + '">⭐ ' + esc(f.name) + ' · ' + f.kcal + '</button>').join('');
 $('logChips').innerHTML = c.chips.map(n => '<button type="button" data-n="' + n + '">' + n + '</button>').join('');
 $('logQuick').textContent = 'Skip, use ' + c.def + ' kcal';
+scanReset(); $('scanBox').hidden = kind !== 'meal';
 $('logOverlay').classList.add('show'); $('logIn').focus();
 }
-function closeLog(){ $('logOverlay').classList.remove('show'); logKind = null; }
+function closeLog(){ $('logOverlay').classList.remove('show'); logKind = null; scanTok++; }
 function submitLog(useDef){
 if(!logKind) return;
 const c = LOG[logKind]; const raw = $('logIn').value.trim();
@@ -512,6 +521,115 @@ $('logCancel').addEventListener('click', closeLog);
 $('logIn').addEventListener('keydown', e => { if(e.key === 'Enter') submitLog(false); });
 $('logChips').addEventListener('click', e => { const b = e.target.closest('button[data-n]'); if(b){ $('logIn').value = b.dataset.n; $('logErr').textContent = ''; } });
 document.addEventListener('keydown', e => { if(e.key === 'Escape' && $('logOverlay').classList.contains('show')) closeLog(); });
+
+/* ---- Always-in-view Pip: slim bar when the big Pip scrolls away ---- */
+function renderMini(){
+const el = $('mbPet'); if(!el) return;
+const h = $('headG').cloneNode(true);
+h.removeAttribute('transform'); h.removeAttribute('id'); h.querySelectorAll('[id]').forEach(n => n.removeAttribute('id'));
+el.innerHTML = '<svg viewBox="140 50 830 780" style="' + ($('petSvg').getAttribute('style') || '') + '" aria-hidden="true">' + h.outerHTML + '</svg>';
+}
+function syncMini(){ $('miniBar').classList.toggle('show', miniOut && curView !== 'shop'); }
+if('IntersectionObserver' in window){
+new IntersectionObserver(es => { miniOut = !es[es.length-1].isIntersecting; syncMini(); }, {threshold:0}).observe($('petWrap'));
+}
+$('miniBar').addEventListener('click', () => window.scrollTo({top:0, behavior:'smooth'}));
+
+/* ---- AI meal scan ---- */
+const SCAN_KEY = 'pipScanCode';
+const getCode = () => { try{ return localStorage.getItem(SCAN_KEY) || ''; }catch(e){ return ''; } };
+const setCode = v => { try{ if(v) localStorage.setItem(SCAN_KEY, v); else localStorage.removeItem(SCAN_KEY); }catch(e){} };
+let scanBusy = false, scanTok = 0;
+function scanSay(t, bad){ const m = $('scanMsg'); m.textContent = t || ''; m.classList.toggle('bad', !!bad); }
+function scanReset(){ scanTok++; $('scanRes').hidden = true; $('scanRes').innerHTML = ''; scanSay(''); $('scanCodeRow').hidden = true; $('scanCode').value = ''; syncScan(); }
+function syncScan(){
+const off = navigator.onLine === false, b = $('scanBtn');
+b.disabled = scanBusy || off;
+b.textContent = scanBusy ? 'Scanning…' : off ? '📷 Scan needs internet' : '📷 Scan a meal photo';
+}
+async function shrinkPhoto(file){
+let src;
+try{ src = await createImageBitmap(file, {imageOrientation:'from-image'}); }
+catch(e){
+src = await new Promise((res, rej) => { const u = URL.createObjectURL(file), im = new Image(); im.onload = () => { URL.revokeObjectURL(u); res(im); }; im.onerror = () => { URL.revokeObjectURL(u); rej(new Error('decode')); }; im.src = u; });
+}
+const w = src.width || src.naturalWidth, h = src.height || src.naturalHeight;
+if(!w || !h) throw new Error('decode');
+const k = Math.min(1, 1024 / Math.max(w, h)), cv = document.createElement('canvas');
+cv.width = Math.max(1, Math.round(w * k)); cv.height = Math.max(1, Math.round(h * k));
+cv.getContext('2d').drawImage(src, 0, 0, cv.width, cv.height);
+if(src.close) src.close();
+const url = cv.toDataURL('image/jpeg', 0.82), b64 = url.slice(url.indexOf(',') + 1);
+if(!b64 || b64.length > 1500000) throw new Error('big');
+return b64;
+}
+function cleanMeal(m){
+if(!m || m.is_food !== true) return null;
+const n = v => { v = Math.round(Number(v)); return isFinite(v) ? Math.min(5000, Math.max(0, v)) : 0; };
+const total = n(m.total); if(total < 1) return null;
+let low = n(m.low), high = n(m.high); if(!low || low > total) low = total; if(!high || high < total) high = total;
+const items = (Array.isArray(m.items) ? m.items : []).slice(0, 8).map(i => ({name: String(i && i.name || '').slice(0, 40), kcal: n(i && i.kcal)})).filter(i => i.name);
+return {name: String(m.name || 'Meal').slice(0, 40), items, total, low, high, confidence: ['low','medium','high'].includes(m.confidence) ? m.confidence : 'medium', note: String(m.note || '').slice(0, 140)};
+}
+function showScan(m){
+const mx = +$('logIn').max || 5000, put = v => Math.min(v, mx);
+$('scanRes').innerHTML = '<div class="sr-name">' + esc(m.name) + '</div>' +
+(m.items.length ? '<ul class="sr-items">' + m.items.map(i => '<li><span>' + esc(i.name) + '</span><b>' + i.kcal + '</b></li>').join('') + '</ul>' : '') +
+'<div class="sr-total"><b>' + m.total + '</b> kcal<span class="sr-conf c-' + m.confidence + '">' + m.confidence + ' confidence</span></div>' +
+'<div class="sr-range">Likely between ' + m.low + ' and ' + m.high + '</div>' + (m.note ? '<div class="sr-note">' + esc(m.note) + '</div>' : '') +
+'<div class="seg chips sr-pick" role="group" aria-label="Pick an estimate"><button type="button" data-n="' + put(m.low) + '">Low ' + m.low + '</button><button type="button" class="on" data-n="' + put(m.total) + '">Best ' + m.total + '</button><button type="button" data-n="' + put(m.high) + '">High ' + m.high + '</button></div>' +
+'<div class="sr-warn">A photo only gives a rough estimate. Change the number below if it looks off.</div>';
+$('scanRes').hidden = false;
+$('logIn').value = put(m.total); $('logErr').textContent = '';
+}
+async function runScan(file){
+if(!file || scanBusy || logKind !== 'meal') return;
+const tok = ++scanTok; scanBusy = true; syncScan(); $('scanRes').hidden = true; scanSay('Reading your photo…');
+const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 35000);
+try{
+const img = await shrinkPhoto(file);
+if(tok !== scanTok) return;
+scanSay('Estimating…');
+let r, j = null;
+r = await fetch('/api/scan', {method:'POST', headers:{'Content-Type':'application/json', 'x-pip-passcode': getCode()}, body: JSON.stringify({image: img}), signal: ctl.signal});
+try{ j = await r.json(); }catch(e){}
+if(tok !== scanTok) return;
+if(r.ok && j && j.ok){
+const m = cleanMeal(j.meal);
+if(m){ scanSay('Done. Check it over, then tap Log it.'); showScan(m); }
+else scanSay('That does not look like food. Try another photo.', true);
+} else {
+const code = j && j.error;
+if(code === 'passcode'){ setCode(''); $('scanCode').value = ''; $('scanCodeRow').hidden = false; $('scanCode').focus(); scanSay('That passcode did not match. Enter it again, then tap Scan.', true); }
+else if(code === 'not_configured') scanSay('Meal scan is not set up yet. Finish the setup steps first.', true);
+else if(j && typeof j.message === 'string' && j.message) scanSay(j.message.slice(0, 120), true);
+else scanSay('The scan service is not available right now. You can still type calories.', true);
+}
+}catch(e){
+if(tok !== scanTok) return;
+if(e && e.name === 'AbortError') scanSay('The scan took too long. Try again.', true);
+else if(e && (e.message === 'decode' || e.message === 'big')) scanSay('That photo could not be used. Try another.', true);
+else scanSay('Could not reach the scan service. Check your connection.', true);
+}finally{
+clearTimeout(to); scanBusy = false; syncScan();
+}
+}
+$('scanBtn').addEventListener('click', () => {
+if(scanBusy) return;
+if(!getCode()){
+const typed = $('scanCode').value.trim();
+if(!typed){ $('scanCodeRow').hidden = false; $('scanCode').focus(); scanSay('Enter your scan passcode once, then tap Scan again.'); return; }
+setCode(typed); $('scanCodeRow').hidden = true; $('scanCode').value = '';
+}
+$('scanFile').value = ''; $('scanFile').click();
+});
+$('scanFile').addEventListener('change', e => runScan(e.target.files && e.target.files[0]));
+$('scanRes').addEventListener('click', e => {
+const b = e.target.closest('button[data-n]'); if(!b) return;
+$('logIn').value = b.dataset.n; $('logErr').textContent = '';
+$('scanRes').querySelectorAll('.sr-pick button').forEach(x => x.classList.toggle('on', x === b));
+});
+window.addEventListener('online', syncScan); window.addEventListener('offline', syncScan);
 function feed(){
 if(S.feeds >= CAPS.feeds){ toast('Pip is full for today 🍎'); return; }
 const hungry = computeMood() === 'hungry';
@@ -784,18 +902,19 @@ function buy(id){
 const it = ITEMS.find(i => i.id === id); if(!it || S.owned.includes(id)) return;
 if(S.level < it.lvl){ toast('Unlocks at level ' + it.lvl); return; }
 if(S.coins < it.cost){ toast('Need ' + (it.cost - S.coins) + ' more coins'); return; }
-S.coins -= it.cost; S.owned.push(id); S.equipped[it.cat] = id;
+previewId = null; S.coins -= it.cost; S.owned.push(id); S.equipped[it.cat] = id;
 save(); renderHUD(); renderPet(); renderShop(); bounce(); sparkle('✨');
 toast(it.name + ' is yours! Pip is wearing it');
 }
 function setView(v){
 document.querySelectorAll('.view').forEach(el => el.classList.toggle('active', el.id === 'view-' + v));
 document.querySelectorAll('.nav-item').forEach(n => n.classList.toggle('active', n.dataset.view === v));
-$('hero').classList.toggle('compact', v !== 'home');
+curView = v; if(v !== 'shop' && previewId){ previewId = null; renderPet(); renderShop(); }
+$('hero').classList.toggle('compact', v !== 'home'); $('hero').classList.toggle('dock', v === 'shop'); syncMini();
 if(v === 'stats'){ renderStats(); renderWeek(); renderCal(); }
 window.scrollTo(0, 0);
 }
-function setShopTab(t){ shopTab = t; renderShop(); }
+function setShopTab(t){ shopTab = t; if(previewId){ previewId = null; renderPet(); } renderShop(); }
 document.querySelectorAll('.quest-card').forEach(c => c.addEventListener('click', completeQuest));
 $('btnMeal').addEventListener('click', () => openLog('meal'));
 $('btnWorkout').addEventListener('click', () => openLog('workout'));
@@ -806,7 +925,7 @@ $('tabShop').addEventListener('click', () => setShopTab('shop'));
 $('tabCloset').addEventListener('click', () => setShopTab('closet'));
 $('shopBody').addEventListener('click', e => {
 const b = e.target.closest('button[data-act]'); if(!b) return;
-if(b.dataset.act === 'buy') buy(b.dataset.id); else equip(b.dataset.id);
+if(b.dataset.act === 'buy') buy(b.dataset.id); else if(b.dataset.act === 'try') tryOn(b.dataset.id); else if(b.dataset.act === 'untry') clearTry(); else equip(b.dataset.id);
 });
 document.querySelectorAll('.nav-item').forEach(n => n.addEventListener('click', () => setView(n.dataset.view)));
 document.querySelectorAll('#metricSeg button').forEach(b => b.addEventListener('click', () => { metric = b.dataset.m; renderStats(); }));
