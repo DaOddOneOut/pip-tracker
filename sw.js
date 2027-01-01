@@ -1,6 +1,6 @@
 // Pip service worker: the app shell and fonts are cached so Pip opens and works with no connection.
 // Bump VERSION when you deploy a new version so old files are replaced.
-const VERSION = 'pip-v4';
+const VERSION = 'pip-v5';
 const FONTS = 'pip-fonts-v1';
 const ASSETS = [
   './', './index.html', './app.js', './manifest.webmanifest',

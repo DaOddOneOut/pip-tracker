@@ -33,7 +33,7 @@ glasses:0, meals:0, workouts:0, feeds:0, plays:0, cal:0, burn:0, questsDone:[],
 xp:0, level:1, coins:100,
 streak:0, best:0, freezes:0, broke:false, history:{},
 owned:['forest'], equipped:{hat:null, face:null, neck:null, bg:'forest'},
-name:'Pip', waterGoal:8, setup:false, theme:'auto'
+name:'Pip', waterGoal:8, setup:false, theme:'auto', undo:null
 };
 }
 function load(){
@@ -53,6 +53,23 @@ if(!Array.isArray(s.questsDone)) s.questsDone = [];
 s.level = Math.max(1, s.level|0);
 s.best = Math.max(s.best|0, s.streak|0);
 if(!s.history || typeof s.history !== 'object' || Array.isArray(s.history)) s.history = {};
+const num = (v, d) => (typeof v === 'number' && isFinite(v)) ? v : d;
+['xp','coins','streak','best','freezes','glasses','meals','workouts','feeds','plays','cal','burn'].forEach(f => { s[f] = Math.max(0, Math.floor(num(s[f], 0))); });
+s.level = Math.min(999, Math.max(1, Math.floor(num(s.level, 1))));
+s.broke = !!s.broke;
+const clean = {};
+Object.keys(s.history).forEach(k => {
+const r = s.history[k];
+if(/^\d{4}-\d{2}-\d{2}$/.test(k) && r && typeof r === 'object') clean[k] = {w:Math.max(0,num(r.w,0)), m:Math.max(0,num(r.m,0)), c:Math.max(0,num(r.c,0)), b:Math.max(0,num(r.b,0)), k:Math.max(0,num(r.k,0)), q:Math.max(0,num(r.q,0))};
+});
+s.history = clean;
+const ids = ITEMS.map(i => i.id);
+s.owned = s.owned.filter(x => ids.includes(x));
+if(!s.owned.includes('forest')) s.owned.unshift('forest');
+['hat','face','neck','bg'].forEach(c => { const v = s.equipped[c]; const it = ITEMS.find(i => i.id === v); if(!it || it.cat !== c || !s.owned.includes(v)) s.equipped[c] = c === 'bg' ? 'forest' : null; });
+s.questsDone = s.questsDone.filter(q => ['q1','q2','q3','q4'].includes(q));
+if(typeof s.name === 'string') s.name = s.name.replace(/[<>&"]/g, '').trim().slice(0, 12);
+if(!s.undo || typeof s.undo !== 'object') s.undo = null;
 while(s.xp >= xpNeeded(s.level)){ s.xp -= xpNeeded(s.level); s.level++; }
 return s;
 }
@@ -198,6 +215,8 @@ const tp = TIPS[Math.floor(Date.now() / 86400000) % TIPS.length];
 $('tipEmoji').textContent = tp[0]; $('tipText').textContent = nm(tp[1]);
 $('petName').textContent = S.name; $('takeCare').textContent = nm('Take care of Pip'); $('tipTitle').textContent = nm("Pip's tip");
 $('petSvg').setAttribute('aria-label', 'Pet ' + S.name);
+const ub = $('undoBar'), canUndo = !!(S.undo && S.undo.day === S.dayKey && S.undo.label);
+ub.hidden = !canUndo; if(canUndo) ub.textContent = '↩ Undo: ' + S.undo.label;
 $('waterLabel').textContent = 'Water — goal ' + (WG() * 8) + ' oz (tap a glass)';
 document.querySelector('[data-quest="q1"] .quest-title').textContent = 'Drink ' + WG() + ' glasses';
 METRICS.water.goal = WG() * 8;
@@ -380,17 +399,30 @@ $('levelOverlay').classList.add('show');
 $('lvlClose').focus();
 }
 function closeModal(){ $('levelOverlay').classList.remove('show'); flushNotices(); }
+/* ---------- undo ---------- */
+const UNDO_FIELDS = ['glasses','meals','workouts','feeds','plays','cal','burn','questsDone','xp','level','coins','streak','best','lastActive','freezes','broke'];
+function snap(label){
+const st = {}; UNDO_FIELDS.forEach(f => { st[f] = JSON.parse(JSON.stringify(S[f])); });
+S.undo = {day:S.dayKey, label:label, st:st};
+}
+function doUndo(){
+const u = S.undo;
+if(!u || u.day !== S.dayKey || !u.st){ S.undo = null; save(); renderHUD(); return; }
+UNDO_FIELDS.forEach(f => { if(u.st[f] !== undefined) S[f] = JSON.parse(JSON.stringify(u.st[f])); });
+S.undo = null; save(); renderAll(); toast('Undone ↩');
+}
+$('undoBar').addEventListener('click', doUndo);
 function addWater(){
 if(S.glasses >= WG()){ toast('Water goal reached 💧'); return; }
-S.glasses++; reward(3, 2); toast('+8 oz water 💧');
+snap('Water glass'); S.glasses++; reward(3, 2); toast('+8 oz water 💧');
 }
 function addMeal(c){
 if(S.meals >= CAPS.meals){ toast('That is plenty of meals for today 🍽️'); return; }
-S.meals++; S.cal += c; reward(20, 5); toast('Meal logged · ' + c + ' kcal · +20 XP');
+snap('Meal · ' + c + ' kcal'); S.meals++; S.cal += c; reward(20, 5); toast('Meal logged · ' + c + ' kcal · +20 XP');
 }
 function addWorkout(c){
 if(S.workouts >= CAPS.workouts){ toast('Great effort. Rest up for today 💪'); return; }
-S.workouts++; S.burn += c; reward(25, 10); toast('Workout logged · ' + c + ' kcal · +25 XP');
+snap('Workout · ' + c + ' kcal'); S.workouts++; S.burn += c; reward(25, 10); toast('Workout logged · ' + c + ' kcal · +25 XP');
 }
 const LOG = {
 meal:{emoji:'🍽️', title:'Log a meal', label:'Calories eaten', def:210, max:5000, chips:[150,300,500,800], fn:addMeal},
@@ -425,17 +457,17 @@ document.addEventListener('keydown', e => { if(e.key === 'Escape' && $('logOverl
 function feed(){
 if(S.feeds >= CAPS.feeds){ toast('Pip is full for today 🍎'); return; }
 const hungry = computeMood() === 'hungry';
-S.feeds++; reward(8, 0);
+snap('Snack'); S.feeds++; reward(8, 0);
 toast(hungry ? 'Yum! Pip still wants you to log a real meal 🍎' : 'Pip loved that snack 🍎 +8 XP', hungry ? 2400 : 1700);
 }
 function play(){
 if(S.plays >= CAPS.plays){ toast('Pip is tired out for today 🎾'); return; }
-S.plays++; reward(6, 0); toast('Playtime! +6 XP 🎾');
+snap('Playtime'); S.plays++; reward(6, 0); toast('Playtime! +6 XP 🎾');
 }
 function completeQuest(e){
 const c = e.currentTarget, id = c.dataset.quest;
 if(S.questsDone.includes(id)) return;
-S.questsDone.push(id); reward(parseInt(c.dataset.reward, 10), 10);
+snap('Quest: ' + c.querySelector('.quest-title').textContent); S.questsDone.push(id); reward(parseInt(c.dataset.reward, 10), 10);
 toast('Quest complete! +' + c.dataset.reward + ' XP · +10 🪙');
 const all = S.questsDone.length >= 4;
 celebrate(all ? 26 : 12, all);
@@ -465,7 +497,7 @@ confetti(n);
 let setupGoal = 8, setupTheme = 'auto';
 function closeSetup(){ $('setupOverlay').classList.remove('show'); setupTheme = S.theme; applyTheme(S.theme); }
 function openSetup(first){
-$('nameIn').value = S.name; setupGoal = WG(); setupTheme = S.theme;
+$('nameIn').value = S.name; setupGoal = WG(); setupTheme = S.theme; pendingRestore = null; $('restoreRow').hidden = true; dataMsg('');
 document.querySelectorAll('#themeSeg button').forEach(b => b.classList.toggle('on', b.dataset.t === setupTheme));
 document.querySelectorAll('#goalSeg button').forEach(b => b.classList.toggle('on', +b.dataset.g === setupGoal));
 $('setupTitle').textContent = first ? 'Meet your fox' : 'Settings';
@@ -494,6 +526,53 @@ document.querySelectorAll('#themeSeg button').forEach(x => x.classList.toggle('o
 $('nameIn').addEventListener('keydown', e => { if(e.key === 'Enter') saveSetup(); });
 $('btnSettings').addEventListener('click', () => openSetup(false));
 document.addEventListener('keydown', e => { if(e.key === 'Escape' && S.setup && $('setupOverlay').classList.contains('show')) closeSetup(); });
+/* ---------- backup ---------- */
+let pendingRestore = null;
+function dataMsg(t, bad){ const m = $('dataMsg'); m.textContent = t; m.classList.toggle('bad', !!bad); }
+function exportBackup(){
+const payload = {app:'pip-tracker', version:1, exported:new Date().toISOString(), state:S};
+const text = JSON.stringify(payload, null, 1), fname = 'pip-backup-' + dayKey() + '.json';
+const file = new File([text], fname, {type:'application/json'});
+const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+if(ios && navigator.canShare && navigator.canShare({files:[file]})){
+navigator.share({files:[file], title:'Pip backup'}).then(() => dataMsg('Backup shared. Keep the file somewhere safe.')).catch(() => dataMsg('Sharing was cancelled.'));
+return;
+}
+const url = URL.createObjectURL(file), link = document.createElement('a');
+link.href = url; link.download = fname; document.body.appendChild(link); link.click(); link.remove();
+setTimeout(() => URL.revokeObjectURL(url), 2000);
+dataMsg('Backup saved as ' + fname + '. Check your Downloads.');
+}
+function restoreDone(){ pendingRestore = null; $('restoreRow').hidden = true; }
+function pickImport(e){
+const f = e.target.files && e.target.files[0]; e.target.value = '';
+if(!f) return;
+if(f.size > 1000000){ dataMsg('That file is too large to be a Pip backup.', true); return; }
+const fr = new FileReader();
+fr.onload = () => {
+try{
+const p = JSON.parse(String(fr.result));
+if(!p || p.app !== 'pip-tracker' || !p.state || typeof p.state !== 'object' || Array.isArray(p.state)) throw new Error('bad');
+pendingRestore = p.state;
+const lv = Math.max(1, Math.floor(Number(p.state.level) || 1)), sk = Math.max(0, Math.floor(Number(p.state.streak) || 0));
+const when = p.exported ? new Date(p.exported) : null;
+dataMsg('Backup found: level ' + lv + ', ' + sk + '-day streak' + (when && !isNaN(when) ? ', saved ' + when.toLocaleDateString('en-US', {month:'short', day:'numeric'}) : '') + '. Restoring replaces your current progress.');
+$('restoreRow').hidden = false;
+}catch(err){ pendingRestore = null; $('restoreRow').hidden = true; dataMsg('That does not look like a Pip backup file.', true); }
+};
+fr.onerror = () => dataMsg('Could not read that file.', true);
+fr.readAsText(f);
+}
+$('btnExport').addEventListener('click', exportBackup);
+$('btnImport').addEventListener('click', () => { restoreDone(); dataMsg(''); $('importFile').click(); });
+$('importFile').addEventListener('change', pickImport);
+$('restoreNo').addEventListener('click', () => { restoreDone(); dataMsg('Kept your current progress.'); });
+$('restoreYes').addEventListener('click', () => {
+if(!pendingRestore) return;
+const st = pendingRestore; st.setup = true; st.undo = null;
+try{ localStorage.setItem(KEY, JSON.stringify(st)); }catch(e){ dataMsg('Could not save the restored data.', true); return; }
+location.reload();
+});
 function poke(){ bounce(); sparkle('💗'); }
 function equip(id){
 const it = ITEMS.find(i => i.id === id); if(!it || !S.owned.includes(id)) return;
