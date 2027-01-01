@@ -48,7 +48,8 @@ glasses:0, meals:0, workouts:0, feeds:0, plays:0, cal:0, burn:0, questsDone:[],
 xp:0, level:1, coins:100,
 streak:0, best:0, freezes:0, broke:false, history:{},
 owned:['forest','classic'], equipped:{hat:null, face:null, neck:null, fur:'classic', bg:'forest'},
-name:'Pip', waterGoal:8, setup:false, theme:'auto', undo:null
+name:'Pip', waterGoal:8, setup:false, theme:'auto', undo:null,
+favs:[], sleepMin:0, sleepBed:'', sleepWake:'', exp:{wk:'', claimed:[]}, expTotal:0
 };
 }
 function load(){
@@ -75,7 +76,7 @@ s.broke = !!s.broke;
 const clean = {};
 Object.keys(s.history).forEach(k => {
 const r = s.history[k];
-if(/^\d{4}-\d{2}-\d{2}$/.test(k) && r && typeof r === 'object') clean[k] = {w:Math.max(0,num(r.w,0)), m:Math.max(0,num(r.m,0)), c:Math.max(0,num(r.c,0)), b:Math.max(0,num(r.b,0)), k:Math.max(0,num(r.k,0)), q:Math.max(0,num(r.q,0))};
+if(/^\d{4}-\d{2}-\d{2}$/.test(k) && r && typeof r === 'object') clean[k] = {w:Math.max(0,num(r.w,0)), m:Math.max(0,num(r.m,0)), c:Math.max(0,num(r.c,0)), b:Math.max(0,num(r.b,0)), k:Math.max(0,num(r.k,0)), q:Math.max(0,num(r.q,0)), s:Math.min(960,Math.max(0,num(r.s,0)))};
 });
 s.history = clean;
 const ids = ITEMS.map(i => i.id);
@@ -86,12 +87,24 @@ if(!s.owned.includes('classic')) s.owned.unshift('classic');
 s.questsDone = s.questsDone.filter(q => ['q1','q2','q3','q4'].includes(q));
 if(typeof s.name === 'string') s.name = s.name.replace(/[<>&"]/g, '').trim().slice(0, 12);
 if(!s.undo || typeof s.undo !== 'object') s.undo = null;
+const seen = {};
+s.favs = (Array.isArray(s.favs) ? s.favs : []).filter(f => f && typeof f === 'object' && (f.kind === 'meal' || f.kind === 'workout') && typeof f.name === 'string').slice(0, 24).map((f, i) => {
+let id = String(f.id || '').replace(/[^\w-]/g, '').slice(0, 20) || ('f' + i); while(seen[id]) id += 'x'; seen[id] = 1;
+return {id:id, kind:f.kind, name:f.name.replace(/[<>&"']/g, '').trim().slice(0, 20), kcal:Math.floor(num(f.kcal, 0)), n:Math.min(99999, Math.max(0, Math.floor(num(f.n, 0))))};
+}).filter(f => f.name && f.kcal >= 1 && f.kcal <= 5000);
+s.sleepMin = Math.min(960, Math.max(0, Math.floor(num(s.sleepMin, 0))));
+const tm = /^([01]\d|2[0-3]):[0-5]\d$/;
+if(typeof s.sleepBed !== 'string' || !tm.test(s.sleepBed)) s.sleepBed = '';
+if(typeof s.sleepWake !== 'string' || !tm.test(s.sleepWake)) s.sleepWake = '';
+if(!s.exp || typeof s.exp !== 'object' || Array.isArray(s.exp)) s.exp = {wk:'', claimed:[]};
+s.exp = {wk:(typeof s.exp.wk === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.exp.wk)) ? s.exp.wk : '', claimed:(Array.isArray(s.exp.claimed) ? s.exp.claimed : []).filter((v, i, a) => (v === 0 || v === 1 || v === 2) && a.indexOf(v) === i)};
+s.expTotal = Math.min(9999, Math.max(0, Math.floor(num(s.expTotal, 0))));
 while(s.xp >= xpNeeded(s.level)){ s.xp -= xpNeeded(s.level); s.level++; }
 return s;
 }
 function save(){
 if(S.dayKey){
-S.history[S.dayKey] = {w:S.glasses, m:S.meals, c:S.cal, b:S.burn, k:S.workouts, q:S.questsDone.length};
+S.history[S.dayKey] = {w:S.glasses, m:S.meals, c:S.cal, b:S.burn, k:S.workouts, q:S.questsDone.length, s:S.sleepMin};
 const keys = Object.keys(S.history).sort();
 while(keys.length > 60) delete S.history[keys.shift()];
 }
@@ -110,7 +123,7 @@ function rollover(){
 const today = dayKey();
 if(S.dayKey === today) return;
 const gap = S.lastActive ? daysBetween(S.lastActive, today) : 99;
-Object.assign(S, {dayKey:today, glasses:0, meals:0, workouts:0, feeds:0, plays:0, cal:0, burn:0, questsDone:[]});
+Object.assign(S, {dayKey:today, glasses:0, meals:0, workouts:0, feeds:0, plays:0, cal:0, burn:0, questsDone:[], sleepMin:0, sleepBed:'', sleepWake:''});
 if(S.streak > 0 && gap > 1){
 if(gap === 2 && S.freezes > 0){
 S.freezes--;
@@ -204,6 +217,7 @@ const kit = st === 1;
 $('tailG').setAttribute('transform', kit ? 'translate(400,595) scale(.5)' : '');
 $('bodyG').setAttribute('transform', kit ? 'translate(155,338) scale(.72)' : '');
 $('headG').setAttribute('transform', kit ? 'translate(0,114)' : '');
+renderSleep();
 }
 function renderMood(){
 const m = computeMood(), c = MOOD[m];
@@ -247,7 +261,7 @@ const qd = S.questsDone.length;
 $('questCount').textContent = qd + ' / 4';
 const pg = (id, t, v, max) => { $(id).style.width = Math.min(100, v / max * 100) + '%'; $(t).textContent = Math.min(v, max) + '/' + max; };
 pg('pgWater', 'pgWaterT', S.glasses, WG()); pg('pgMeal', 'pgMealT', S.meals, 3); pg('pgMove', 'pgMoveT', S.workouts, 1);
-const TIPS = [['🚰','Drink a glass before each meal. Pip loves a full water row.'],['🥦','Log meals right after eating. It takes five seconds and keeps your streak safe.'],['🚶','A ten-minute walk counts. Log it as a workout and watch Pip perk up.'],['😴','Sleep is a quest too. Tap it when you wake up feeling rested.'],['🎾','Playing with Pip raises its mood. Three plays a day is the limit.'],['🧢','Saving coins? The Shop has new hats that change how Pip looks.'],['🔥','Log something every day. Streak freezes cover one missed day.']];
+const TIPS = [['🚰','Drink a glass before each meal. Pip loves a full water row.'],['🥦','Log meals right after eating. It takes five seconds and keeps your streak safe.'],['🚶','A ten-minute walk counts. Log it as a workout and watch Pip perk up.'],['😴','Log your sleep when you wake up. Seven hours or more finishes the sleep quest.'],['🎾','Playing with Pip raises its mood. Three plays a day is the limit.'],['🧢','Saving coins? The Shop has new hats that change how Pip looks.'],['🔥','Log something every day. Streak freezes cover one missed day.']];
 const tp = TIPS[Math.floor(Date.now() / 86400000) % TIPS.length];
 $('tipEmoji').textContent = tp[0]; $('tipText').textContent = nm(tp[1]);
 $('petName').textContent = S.name; $('takeCare').textContent = nm('Take care of Pip'); $('tipTitle').textContent = nm("Pip's tip");
@@ -291,7 +305,8 @@ $('shopBody').innerHTML = html;
 const METRICS = {
 water:{unit:'oz', get:h => h.w * 8, goal:64},
 cal: {unit:'kcal', get:h => h.c},
-burn: {unit:'kcal', get:h => h.b}
+burn: {unit:'kcal', get:h => h.b},
+sleep:{unit:'h', get:h => +((h.s || 0) / 60).toFixed(1), goal:8}
 };
 let metric = 'water', selDay = null;
 const parseKey = k => { const p = k.split('-').map(Number); return new Date(p[0], p[1]-1, p[2]); };
@@ -323,13 +338,14 @@ const si = keys.indexOf(selDay);
 $('chartBig').textContent = vals[si] + ' ' + m.unit;
 $('chartSub').textContent = (selDay === today ? 'Today · ' : '') + fmtDay(selDay);
 $('chartEmpty').hidden = !vals.every(v => v === 0);
-$('chartTable').innerHTML = '<tr><th>Day</th><th>' + ({water:'Water',cal:'Calories',burn:'Burned'})[metric] + ' (' + m.unit + ')</th></tr>' +
+$('chartTable').innerHTML = '<tr><th>Day</th><th>' + ({water:'Water',cal:'Calories',burn:'Burned',sleep:'Sleep'})[metric] + ' (' + m.unit + ')</th></tr>' +
 keys.map((k,i) => '<tr><td>' + fmtDay(k) + '</td><td>' + vals[i] + '</td></tr>').join('');
 const act = keys.filter(k => { const h = S.history[k]; return h && (h.w > 0 || h.m > 0 || h.k > 0 || h.q > 0); });
 const workouts = keys.reduce((a,k) => a + (S.history[k] ? S.history[k].k : 0), 0);
 const card = (v, l) => '<div class="stat-card"><div class="stat-value">' + v + '</div><div class="stat-label">' + l + '</div></div>';
 $('hiGrid').innerHTML = card(S.streak + (S.streak === 1 ? ' day' : ' days'), 'Current streak') + card(S.best + (S.best === 1 ? ' day' : ' days'), 'Best streak') +
-card(act.length + ' / 7', 'Active days this week') + card(workouts, 'Workouts this week');
+card(act.length + ' / 7', 'Active days this week') + card(workouts, 'Workouts this week') +
+card(keys.filter(k => { const h = k === S.dayKey ? {s:S.sleepMin} : S.history[k]; return h && h.s >= 420; }).length, 'Nights 7 h+ this week') + card(S.expTotal, 'Expeditions finished');
 const st = stageOf(S.level);
 $('evoTrack').innerHTML = STAGES.map((s,i) => {
 const n = i + 1, cls = n < st ? 'done' : n === st ? 'now' : 'locked';
@@ -390,7 +406,7 @@ $('calDetail').textContent = fmtDay(calSel) + ' · ' + (h && actN(calSel) ? '�
 $('calPrev').addEventListener('click', () => { calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() - 1, 1); renderCal(); });
 $('calNext').addEventListener('click', () => { calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + 1, 1); renderCal(); });
 $('calGrid').addEventListener('click', e => { const b = e.target.closest('.cal-day[data-k]'); if(b && !b.disabled){ calSel = b.dataset.k; renderCal(); } });
-function renderAll(){ renderPet(); renderHUD(); renderMood(); renderShop(); renderStats(); renderWeek(); renderCal(); }
+function renderAll(){ renderPet(); renderHUD(); renderMood(); renderShop(); renderStats(); renderWeek(); renderCal(); renderExtras(); }
 let toastTimer;
 function toast(msg, ms){
 const t = $('toast'); t.textContent = nm(msg); t.classList.add('show');
@@ -417,7 +433,7 @@ S.coins += coins; S.xp += xp;
 let leveled = 0; const stageBefore = stageOf(S.level);
 while(S.xp >= xpNeeded(S.level)){ S.xp -= xpNeeded(S.level); S.level++; S.coins += 50; leveled = S.level; }
 const evolved = stageOf(S.level) > stageBefore;
-save(); renderPet(); renderHUD(); renderMood(); renderShop(); renderStats(); renderWeek(); renderCal(); bounce();
+save(); renderPet(); renderHUD(); renderMood(); renderShop(); renderStats(); renderWeek(); renderCal(); renderExtras(); bounce();
 if(evolved) evolveFx();
 if(leveled) showLevelUp(leveled, evolved); else flushNotices();
 }
@@ -437,7 +453,7 @@ $('lvlClose').focus();
 }
 function closeModal(){ $('levelOverlay').classList.remove('show'); flushNotices(); }
 /* ---------- undo ---------- */
-const UNDO_FIELDS = ['glasses','meals','workouts','feeds','plays','cal','burn','questsDone','xp','level','coins','streak','best','lastActive','freezes','broke'];
+const UNDO_FIELDS = ['glasses','meals','workouts','feeds','plays','cal','burn','questsDone','xp','level','coins','streak','best','lastActive','freezes','broke','sleepMin','sleepBed','sleepWake'];
 function snap(label){
 const st = {}; UNDO_FIELDS.forEach(f => { st[f] = JSON.parse(JSON.stringify(S[f])); });
 S.undo = {day:S.dayKey, label:label, st:st};
@@ -453,13 +469,13 @@ function addWater(){
 if(S.glasses >= WG()){ toast('Water goal reached 💧'); return; }
 snap('Water glass'); S.glasses++; reward(3, 2); toast('+8 oz water 💧');
 }
-function addMeal(c){
+function addMeal(c, label){
 if(S.meals >= CAPS.meals){ toast('That is plenty of meals for today 🍽️'); return; }
-snap('Meal · ' + c + ' kcal'); S.meals++; S.cal += c; reward(20, 5); toast('Meal logged · ' + c + ' kcal · +20 XP');
+snap((label || 'Meal') + ' · ' + c + ' kcal'); S.meals++; S.cal += c; reward(20, 5); toast((label || 'Meal') + ' logged · ' + c + ' kcal · +20 XP');
 }
-function addWorkout(c){
+function addWorkout(c, label){
 if(S.workouts >= CAPS.workouts){ toast('Great effort. Rest up for today 💪'); return; }
-snap('Workout · ' + c + ' kcal'); S.workouts++; S.burn += c; reward(25, 10); toast('Workout logged · ' + c + ' kcal · +25 XP');
+snap((label || 'Workout') + ' · ' + c + ' kcal'); S.workouts++; S.burn += c; reward(25, 10); toast((label || 'Workout') + ' logged · ' + c + ' kcal · +25 XP');
 }
 const LOG = {
 meal:{emoji:'🍽️', title:'Log a meal', label:'Calories eaten', def:210, max:5000, chips:[150,300,500,800], fn:addMeal},
@@ -471,7 +487,10 @@ if(kind === 'meal' && S.meals >= CAPS.meals){ toast('That is plenty of meals for
 if(kind === 'workout' && S.workouts >= CAPS.workouts){ toast('Great effort. Rest up for today 💪'); return; }
 logKind = kind; const c = LOG[kind];
 $('logEmoji').textContent = c.emoji; $('logTitle').textContent = c.title; $('logLbl').textContent = c.label + ' (kcal)';
-$('logIn').value = ''; $('logIn').max = c.max; $('logErr').textContent = '';
+$('logIn').value = ''; $('logName').value = ''; $('logIn').max = c.max; $('logErr').textContent = '';
+const fl = favList(kind).slice(0, 6);
+$('logFavWrap').hidden = !fl.length;
+$('logFavs').innerHTML = fl.map(f => '<button type="button" data-fav="' + f.id + '">⭐ ' + esc(f.name) + ' · ' + f.kcal + '</button>').join('');
 $('logChips').innerHTML = c.chips.map(n => '<button type="button" data-n="' + n + '">' + n + '</button>').join('');
 $('logQuick').textContent = 'Skip, use ' + c.def + ' kcal';
 $('logOverlay').classList.add('show'); $('logIn').focus();
@@ -483,7 +502,9 @@ const c = LOG[logKind]; const raw = $('logIn').value.trim();
 const v = useDef ? c.def : Number(raw);
 if(!useDef && (!raw || !Number.isInteger(v) || v < 1)){ $('logErr').textContent = 'Enter a whole number, or skip to use ' + c.def + '.'; return; }
 if(v > c.max){ $('logErr').textContent = 'That looks too high. The limit is ' + c.max + ' kcal.'; return; }
-const fn = c.fn; closeLog(); fn(v);
+const fn = c.fn, kind = logKind, nm2 = $('logName').value.replace(/[<>&"']/g, '').trim().slice(0, 20); closeLog();
+if(nm2) saveFav(kind, nm2, v);
+fn(v, nm2 || undefined);
 }
 $('logSave').addEventListener('click', () => submitLog(false));
 $('logQuick').addEventListener('click', () => submitLog(true));
@@ -504,6 +525,7 @@ snap('Playtime'); S.plays++; reward(6, 0); toast('Playtime! +6 XP 🎾');
 function completeQuest(e){
 const c = e.currentTarget, id = c.dataset.quest;
 if(S.questsDone.includes(id)) return;
+if(id === 'q4'){ openSleep(); return; }
 snap('Quest: ' + c.querySelector('.quest-title').textContent); S.questsDone.push(id); reward(parseInt(c.dataset.reward, 10), 10);
 toast('Quest complete! +' + c.dataset.reward + ' XP · +10 🪙');
 const all = S.questsDone.length >= 4;
@@ -610,6 +632,148 @@ const st = pendingRestore; st.setup = true; st.undo = null;
 try{ localStorage.setItem(KEY, JSON.stringify(st)); }catch(e){ dataMsg('Could not save the restored data.', true); return; }
 location.reload();
 });
+/* ---------- helpers ---------- */
+const esc = t => String(t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtDur = m => Math.floor(m / 60) + ' h ' + (m % 60) + ' m';
+const fmtClock = t => { const p = t.split(':').map(Number), h = p[0] % 12 || 12; return h + ':' + pad(p[1]) + (p[0] < 12 ? ' AM' : ' PM'); };
+/* ---------- My Items (favorites) ---------- */
+let favEdit = false;
+const favList = kind => S.favs.filter(f => !kind || f.kind === kind).sort((a, b) => b.n - a.n);
+function saveFav(kind, name, kcal){
+const low = name.toLowerCase(), ex = S.favs.find(f => f.kind === kind && f.name.toLowerCase() === low);
+if(ex){ ex.kcal = kcal; ex.name = name; return; }
+if(S.favs.length >= 24){ toast('My Items is full (24). Remove one to save more.', 2400); return; }
+S.favs.push({id:'f' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36), kind:kind, name:name, kcal:kcal, n:0});
+}
+function logFav(id){
+const f = S.favs.find(x => x.id === id); if(!f) return;
+if(f.kind === 'meal' && S.meals >= CAPS.meals){ toast('That is plenty of meals for today 🍽️'); return; }
+if(f.kind === 'workout' && S.workouts >= CAPS.workouts){ toast('Great effort. Rest up for today 💪'); return; }
+f.n++;
+if(f.kind === 'meal') addMeal(f.kcal, f.name); else addWorkout(f.kcal, f.name);
+}
+function renderFavs(){
+const all = favList(), shown = favEdit ? all : all.slice(0, 8);
+$('favEdit').hidden = !all.length; $('favEdit').textContent = favEdit ? 'Done' : 'Edit';
+$('favGrid').innerHTML = shown.length ? shown.map(f => '<button class="fav" data-id="' + f.id + '" aria-label="' + (favEdit ? 'Remove ' : 'Log ') + esc(f.name) + '"><b>' + (f.kind === 'meal' ? '🍽️ ' : '💪 ') + esc(f.name) + '</b><span>' + f.kcal + ' kcal</span>' + (favEdit ? '<i class="x">✕</i>' : '') + '</button>').join('') +
+(all.length > shown.length ? '<div class="fav-empty">+' + (all.length - shown.length) + ' more. Tap Edit to see them all.</div>' : '')
+: '<div class="fav-empty">Save your usual meals and workouts here for one-tap logging. In Log meal, type a name and it lands in My Items.</div>';
+}
+$('favEdit').addEventListener('click', () => { favEdit = !favEdit; renderFavs(); });
+$('favGrid').addEventListener('click', e => {
+const b = e.target.closest('button.fav'); if(!b) return;
+if(favEdit){ S.favs = S.favs.filter(f => f.id !== b.dataset.id); save(); renderFavs(); toast('Removed from My Items'); }
+else logFav(b.dataset.id);
+});
+$('logFavs').addEventListener('click', e => {
+const b = e.target.closest('button[data-fav]'); if(!b) return;
+const id = b.dataset.fav; closeLog(); logFav(id);
+});
+/* ---------- Sleep ---------- */
+const tmin = t => { const p = t.split(':').map(Number); return p[0] * 60 + p[1]; };
+const sleepDur = (b, w) => (tmin(w) - tmin(b) + 1440) % 1440;
+function miniHead(){
+const h = $('headG').cloneNode(true);
+h.removeAttribute('transform');
+const ey = h.querySelector('#eyes'), mo = h.querySelector('#mouth');
+if(ey) ey.innerHTML = EYES.sleep; if(mo) mo.innerHTML = MOUTHS.sleep;
+h.removeAttribute('id'); h.querySelectorAll('[id]').forEach(n => n.removeAttribute('id'));
+return '<svg viewBox="140 50 830 780" style="' + ($('petSvg').getAttribute('style') || '') + '" aria-hidden="true">' + h.outerHTML + '</svg>';
+}
+function renderSleep(){
+const d = S.sleepMin, score = Math.min(100, Math.round(d / 480 * 100)), C = 2 * Math.PI * 34;
+$('sleepRing').innerHTML = '<svg viewBox="0 0 80 80" width="72" height="72" role="img" aria-label="' + (d ? 'Sleep score ' + score : 'No sleep logged') + '"><circle cx="40" cy="40" r="34" fill="none" stroke="var(--cream-200)" stroke-width="9"/><circle cx="40" cy="40" r="34" fill="none" stroke="#7C8CEB" stroke-width="9" stroke-linecap="round" stroke-dasharray="' + C.toFixed(1) + '" stroke-dashoffset="' + (C * (1 - (d ? score / 100 : 0))).toFixed(1) + '" transform="rotate(-90 40 40)"/><text x="40" y="47" text-anchor="middle" font-family="Baloo 2,Inter,sans-serif" font-size="22" font-weight="700" class="ring-n">' + (d ? score : '–') + '</text></svg>';
+$('sleepVal').textContent = d ? fmtDur(d) : 'Not logged';
+$('sleepSub').textContent = d ? fmtClock(S.sleepBed) + ' – ' + fmtClock(S.sleepWake) + (d >= 420 ? ' · quest done' : ' · aim for 7 h+') : 'Log last night · goal 7–8 h';
+$('btnSleep').textContent = d ? 'Edit sleep' : 'Log sleep';
+$('sleepPip').innerHTML = miniHead() + '<i>💤</i>';
+}
+function updateSleepPreview(){
+const b = $('slBed').value, w = $('slWake').value;
+if(!b || !w){ $('slPreview').textContent = ''; return; }
+const d = sleepDur(b, w);
+$('slPreview').textContent = fmtDur(d) + ' · score ' + Math.min(100, Math.round(d / 480 * 100));
+}
+function openSleep(){
+$('slBed').value = S.sleepBed || '23:00'; $('slWake').value = S.sleepWake || '07:00'; $('slErr').textContent = '';
+updateSleepPreview(); $('sleepOverlay').classList.add('show'); $('slBed').focus();
+}
+function closeSleep(){ $('sleepOverlay').classList.remove('show'); }
+function submitSleep(quick){
+const b = quick ? '23:30' : $('slBed').value, w = quick ? '07:00' : $('slWake').value;
+if(!b || !w){ $('slErr').textContent = 'Pick both a bedtime and a wake-up time.'; return; }
+const d = sleepDur(b, w);
+if(d < 30){ $('slErr').textContent = 'That is under 30 minutes. Check the times.'; return; }
+if(d > 960){ $('slErr').textContent = 'That is over 16 hours. Check the times.'; return; }
+closeSleep(); logSleep(b, w, d);
+}
+function logSleep(b, w, d){
+const first = S.sleepMin === 0;
+snap(first ? 'Sleep · ' + fmtDur(d) : 'Sleep edit');
+S.sleepBed = b; S.sleepWake = w; S.sleepMin = d;
+let xp = first ? 10 : 0, coins = first ? 5 : 0, quest = false;
+if(d >= 420 && !S.questsDone.includes('q4')){ S.questsDone.push('q4'); xp += 10; coins += 10; quest = true; }
+if(xp || coins) reward(xp, coins); else { save(); renderAll(); }
+toast('Sleep logged · ' + fmtDur(d) + (quest ? ' · quest done ✓' : d < 420 ? ' · aim for 7 h+ tonight' : ''), 2200);
+if(quest) celebrate(S.questsDone.length >= 4 ? 26 : 12, S.questsDone.length >= 4);
+}
+$('btnSleep').addEventListener('click', openSleep);
+$('slSave').addEventListener('click', () => submitSleep(false));
+$('slQuick').addEventListener('click', () => submitSleep(true));
+$('slCancel').addEventListener('click', closeSleep);
+$('slBed').addEventListener('input', updateSleepPreview); $('slWake').addEventListener('input', updateSleepPreview);
+document.addEventListener('keydown', e => { if(e.key === 'Escape' && $('sleepOverlay').classList.contains('show')) closeSleep(); });
+/* ---------- Expeditions ---------- */
+const OBJ = {water:['💧 Glasses','glasses'], meals:['🥗 Meals',''], workouts:['💪 Workouts',''], sleep7:['😴 Nights 7 h+',''], active:['📅 Active days',''], quests:['🎯 Quests','']};
+const EXPS = [
+{name:'Hydration Trek', icon:'💧', stages:[[['water',15]], [['water',30],['active',3]], [['water',45],['sleep7',3]]]},
+{name:'Forest Feast', icon:'🥗', stages:[[['meals',6]], [['meals',12],['water',20]], [['meals',18],['workouts',2]]]},
+{name:'Mountain Moves', icon:'🏔️', stages:[[['workouts',2]], [['workouts',4],['active',4]], [['workouts',6],['quests',10]]]},
+{name:'Dream Valley', icon:'🌙', stages:[[['sleep7',2]], [['sleep7',4],['water',20]], [['sleep7',5],['active',6]]]}
+];
+const STAGE_RW = [{xp:30, c:20}, {xp:50, c:30}, {xp:80, c:50}];
+function weekStart(){ const x = new Date(); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return dayKey(x); }
+function expEnsure(){ const wk = weekStart(); if(S.exp.wk !== wk) S.exp = {wk:wk, claimed:[]}; return wk; }
+function expCounts(wk){
+const c = {water:0, meals:0, workouts:0, sleep7:0, active:0, quests:0};
+const n = daysBetween(wk, S.dayKey) + 1, base = parseKey(wk);
+for(let i = 0; i < n && i < 7; i++){
+const d = new Date(base); d.setDate(d.getDate() + i); const k = dayKey(d);
+const r = k === S.dayKey ? {w:S.glasses, m:S.meals, k:S.workouts, s:S.sleepMin, q:S.questsDone.length} : S.history[k];
+if(!r) continue;
+c.water += r.w || 0; c.meals += r.m || 0; c.workouts += r.k || 0; c.quests += r.q || 0;
+if((r.s || 0) >= 420) c.sleep7++;
+if(r.w > 0 || r.m > 0 || r.k > 0 || r.q > 0) c.active++;
+}
+return c;
+}
+function expState(){
+const wk = expEnsure(), ex = EXPS[Math.floor(daysBetween('2024-01-01', wk) / 7) % EXPS.length], c = expCounts(wk);
+let idx = 0; while(idx < 3 && S.exp.claimed.includes(idx)) idx++;
+const done = idx >= 3, objs = done ? [] : ex.stages[idx].map(o => ({t:o[0], need:o[1], have:Math.min(c[o[0]], o[1])}));
+return {ex:ex, idx:idx, done:done, objs:objs, ready:!done && objs.every(o => o.have >= o.need), wk:wk};
+}
+function renderExp(){
+const st = expState(), left = 7 - daysBetween(st.wk, S.dayKey);
+$('expLeft').textContent = left + (left === 1 ? ' day left' : ' days left');
+const rw = STAGE_RW[Math.min(st.idx, 2)];
+$('expCard').innerHTML = '<div class="exp-head"><span class="exp-ic">' + st.ex.icon + '</span><div><div class="exp-name">' + st.ex.name + '</div><div class="exp-sub">' + (st.done ? 'Expedition complete 🏆' : 'Stage ' + (st.idx + 1) + ' of 3') + '</div></div></div>' +
+'<div class="exp-stages">' + [0,1,2].map(i => '<span class="' + (S.exp.claimed.includes(i) ? 'done' : i === st.idx ? 'now' : '') + '">' + (S.exp.claimed.includes(i) ? '✓ ' : '') + 'Stage ' + (i + 1) + '</span>').join('') + '</div>' +
+(st.done ? '<div class="hint" style="margin:0">All three stages cleared. A new expedition starts Monday.</div>' :
+st.objs.map(o => '<div class="exp-row' + (o.have >= o.need ? ' met' : '') + '"><span>' + OBJ[o.t][0] + '</span><div class="prog-track"><div class="prog-fill pf-exp" style="width:' + (o.have / o.need * 100) + '%"></div></div><b>' + o.have + '/' + o.need + '</b></div>').join('') +
+'<button class="btn-round amber" id="expClaim"' + (st.ready ? '' : ' disabled') + '>' + (st.ready ? 'Claim · +' + rw.xp + ' XP · +' + rw.c + ' 🪙' + (st.idx === 2 ? ' + bonus' : '') : 'Keep going · +' + rw.xp + ' XP · +' + rw.c + ' 🪙') + '</button>');
+}
+$('expCard').addEventListener('click', e => { if(e.target.closest('#expClaim')) claimExp(); });
+function claimExp(){
+const st = expState(); if(!st.ready) return;
+S.undo = null; S.exp.claimed.push(st.idx);
+const rw = STAGE_RW[st.idx]; let extra = '';
+if(st.idx === 2){ S.expTotal++; if(S.freezes < 2){ S.freezes++; extra = ' +1 streak freeze ❄️'; } else { S.coins += 30; extra = ' +30 🪙 bonus'; } }
+reward(rw.xp, rw.c);
+toast(st.idx === 2 ? 'Expedition complete! 🏆' + extra : 'Stage ' + (st.idx + 1) + ' cleared! +' + rw.xp + ' XP', 2600);
+celebrate(st.idx === 2 ? 26 : 12, st.idx === 2);
+}
+function renderExtras(){ renderFavs(); renderExp(); }
 function poke(){ bounce(); sparkle('💗'); }
 function equip(id){
 const it = ITEMS.find(i => i.id === id); if(!it || !S.owned.includes(id)) return;
