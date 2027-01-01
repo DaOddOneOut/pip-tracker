@@ -149,7 +149,7 @@ def main():
         bpy.ops.object.select_all(action='DESELECT'); tail.select_set(True)
         bpy.context.view_layer.objects.active = tail
         bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
-        tail.data.remesh_voxel_size = 0.027
+        tail.data.remesh_voxel_size = 0.045
         bpy.ops.object.voxel_remesh()
         CURL = 0.30
         bm = bmesh.new(); bm.from_mesh(tail.data)
@@ -161,30 +161,73 @@ def main():
         bpy.ops.object.modifier_apply(modifier="sm")
         tail.data.materials.append(mats["fur_light"])
         exv = Vector((1,0,0)); eyv = Vector((0, ax.z, -ax.y))
-        for poly in tail.data.polygons:
-            c = poly.center; t = c.dot(ax); k = (t + 0.66) / 1.32
+        def zig_thresh(c):
+            t = c.dot(ax); k = (t + 0.66) / 1.32
             cx = c.x - CURL * k * k
             ang = math.atan2(c.dot(eyv), cx)
             zig = abs(((ang / math.tau) * 5.0) % 1.0 - 0.5) * 2.0
-            poly.material_index = 1 if t > 0.10 + 0.22 * zig else 0
+            return t, 0.10 + 0.22 * zig
+        for _ in range(2):
+            bm = bmesh.new(); bm.from_mesh(tail.data)
+            edges = set()
+            for f in bm.faces:
+                t, th = zig_thresh(f.calc_center_median())
+                if abs(t - th) < 0.10:
+                    for e in f.edges: edges.add(e)
+            if edges:
+                bmesh.ops.subdivide_edges(bm, edges=list(edges), cuts=1, use_grid_fill=True)
+            bm.to_mesh(tail.data); bm.free()
+        for poly in tail.data.polygons:
+            t, th = zig_thresh(poly.center)
+            poly.material_index = 1 if t > th else 0
         smooth(tail)
         log("tail built:", len(tail.data.polygons), "faces")
     except Exception:
         log("tail failed:\n" + traceback.format_exc())
 
-    # ---- accessories (separate objects, hidden in renders; the web page toggles them by name)
-    cone("hat_crown", "gold", (0,0,1.80), 0.40, 0.30, head, (0,0,0), verts=5)
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=12, radius=1)
-    bn = bpy.context.active_object; bn.name = "hat_beanie"; bn.data.materials.append(mats["beanie"]); smooth(bn)
-    bn.parent = head; bn.location = Vector((0,0,1.62)) - head.matrix_world.translation; bn.scale = (0.64,0.50,0.34)
-    bpy.ops.mesh.primitive_torus_add(major_radius=0.15, minor_radius=0.02, major_segments=32, minor_segments=8)
-    gl = bpy.context.active_object; gl.name = "glasses_round_L"; gl.data.materials.append(mats["glass_frame"])
-    gl.parent = head; gl.location = Vector((-0.26,-0.53,1.23)) - head.matrix_world.translation; gl.rotation_euler = (math.pi/2,0,0)
-    bpy.ops.mesh.primitive_torus_add(major_radius=0.15, minor_radius=0.02, major_segments=32, minor_segments=8)
-    gr = bpy.context.active_object; gr.name = "glasses_round_R"; gr.data.materials.append(mats["glass_frame"])
-    gr.parent = head; gr.location = Vector(( 0.26,-0.53,1.23)) - head.matrix_world.translation; gr.rotation_euler = (math.pi/2,0,0)
+    # ---- accessories (each is ONE joined object; hidden in renders, the web page toggles them by name)
     bpy.context.view_layer.update()
-    acc = [bpy.data.objects[n] for n in ("hat_crown","hat_beanie","glasses_round_L","glasses_round_R")]
+    def acc_obj(name, m, world, scale=(1,1,1), rot=(0,0,0)):
+        o = bpy.context.active_object; o.name = name; o.data.name = name
+        o.data.materials.append(mats[m]); smooth(o)
+        o.parent = head; o.location = Vector(world) - head.matrix_world.translation
+        o.rotation_euler = rot; o.scale = scale
+        bpy.context.view_layer.update(); return o
+    def join(objs, name):
+        bpy.ops.object.select_all(action='DESELECT')
+        for o in objs: o.select_set(True)
+        bpy.context.view_layer.objects.active = objs[0]
+        bpy.ops.object.join()
+        j = objs[0]; j.name = name; j.data.name = name; return j
+    # crown: gold band with five points
+    bpy.ops.mesh.primitive_cylinder_add(vertices=20, radius=0.20, depth=0.10)
+    parts = [acc_obj("c_band", "gold", (0,0,1.66), (1,0.85,1))]
+    for k in range(5):
+        a_ = k * math.tau / 5
+        bpy.ops.mesh.primitive_cone_add(vertices=10, radius1=0.06, radius2=0, depth=0.17)
+        parts.append(acc_obj(f"c_pt{k}", "gold", (0.19*math.cos(a_), 0.16*math.sin(a_), 1.795)))
+    crown = join(parts, "hat_crown")
+    # beanie: dome, cuff and pom (ears poke out the top)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=12, radius=1)
+    parts = [acc_obj("b_dome", "beanie", (0,0,1.62), (0.50,0.42,0.28))]
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.50, minor_radius=0.05, major_segments=32, minor_segments=10)
+    parts.append(acc_obj("b_cuff", "beanie", (0,0,1.52), (1,0.76,1)))
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=14, ring_count=8, radius=0.11)
+    parts.append(acc_obj("b_pom", "fur_light", (0,0,1.96)))
+    beanie = join(parts, "hat_beanie")
+    # glasses: two rings, a bridge and two temples
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.15, minor_radius=0.02, major_segments=32, minor_segments=8)
+    parts = [acc_obj("g_L", "glass_frame", (-0.26,-0.53,1.23), rot=(math.pi/2,0,0))]
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.15, minor_radius=0.02, major_segments=32, minor_segments=8)
+    parts.append(acc_obj("g_R", "glass_frame", (0.26,-0.53,1.23), rot=(math.pi/2,0,0)))
+    bpy.ops.mesh.primitive_cylinder_add(vertices=8, radius=0.014, depth=0.22)
+    parts.append(acc_obj("g_bridge", "glass_frame", (0,-0.535,1.25), rot=(0,math.pi/2,0)))
+    for sx in (-1,1):
+        bpy.ops.mesh.primitive_cylinder_add(vertices=8, radius=0.014, depth=0.36)
+        parts.append(acc_obj(f"g_temple{sx}", "glass_frame", (sx*0.41,-0.36,1.24), rot=(math.pi/2,0,0)))
+    glasses = join(parts, "glasses_round_L")
+    bpy.context.view_layer.update()
+    acc = [crown, beanie, glasses]
     for a in acc: a.hide_render = True; a.hide_viewport = True
     log("model built,", len(bpy.data.objects), "objects")
 
@@ -253,7 +296,7 @@ def main():
             cam.location = loc; bpy.context.view_layer.update()
             scene.render.filepath = os.path.join(OUT, f"preview_{label}.png")
             bpy.ops.render.render(write_still=True)
-        for a in (acc[0], acc[2], acc[3]): a.hide_render = False; a.hide_viewport = False
+        for a in (acc[0], acc[2]): a.hide_render = False; a.hide_viewport = False
         cam.location = (0,-6.0,1.9); bpy.context.view_layer.update()
         scene.render.filepath = os.path.join(OUT, "preview_accessories.png")
         bpy.ops.render.render(write_still=True)
