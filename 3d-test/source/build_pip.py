@@ -1,0 +1,227 @@
+# Pip 3D starter model. Run inside Blender (Scripting > Python Console):
+#   exec(open(r"C:\Users\Tony_\Documents\Pip3D\build_pip.py", encoding="utf-8").read())
+# Builds Pip from simple shapes, adds idle + sleep animations, exports pip.glb, saves pip.blend, renders preview PNGs.
+import bpy, math, os, traceback
+from mathutils import Vector
+
+OUT = r"C:\Users\Tony_\Documents\Pip3D"
+LOG = os.path.join(OUT, "log.txt")
+_lines = []
+def log(*a):
+    _lines.append(" ".join(str(x) for x in a))
+    try:
+        with open(LOG, "w", encoding="utf-8") as f: f.write("\n".join(_lines))
+    except Exception: pass
+
+def main():
+    log("Blender", bpy.app.version_string)
+    # ---- clean scene
+    for o in list(bpy.data.objects): bpy.data.objects.remove(o, do_unlink=True)
+    for blk in (bpy.data.meshes, bpy.data.materials, bpy.data.actions, bpy.data.cameras):
+        for b in list(blk): blk.remove(b)
+
+    # ---- materials (names matter: the web page swaps colours by name)
+    mats = {}
+    def lin(c): return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+    def mat(name, rgb, rough=0.75):
+        # rgb is written as normal screen (sRGB) colour; Blender wants linear values
+        rgb = tuple(lin(c) for c in rgb)
+        m = bpy.data.materials.new(name); m.use_nodes = True
+        bsdf = m.node_tree.nodes.get("Principled BSDF")
+        if bsdf:
+            bsdf.inputs["Base Color"].default_value = (*rgb, 1)
+            bsdf.inputs["Roughness"].default_value = rough
+        m.diffuse_color = (*rgb, 1)
+        mats[name] = m; return m
+    mat("fur",        (0.94, 0.54, 0.26))
+    mat("fur_light",  (0.99, 0.94, 0.86))
+    mat("fur_dark",   (0.25, 0.16, 0.12))
+    mat("ear_inner",  (0.35, 0.18, 0.13))
+    mat("eye",        (0.10, 0.06, 0.05), 0.3)
+    mat("shine",      (1, 1, 1), 0.2)
+    mat("blush",      (1.0, 0.55, 0.52))
+    mat("gold",       (1.0, 0.79, 0.29), 0.35)
+    mat("beanie",     (0.30, 0.55, 0.41))
+    mat("glass_frame",(0.25, 0.16, 0.12), 0.4)
+
+    # ---- helpers
+    def smooth(o):
+        for p in o.data.polygons: p.use_smooth = True
+    def empty(name, world, parent=None):
+        e = bpy.data.objects.new(name, None); bpy.context.collection.objects.link(e)
+        e.empty_display_type = 'PLAIN_AXES'; e.empty_display_size = 0.1
+        e.parent = parent
+        e.location = Vector(world) - (parent.matrix_world.translation if parent else Vector((0,0,0)))
+        bpy.context.view_layer.update(); return e
+    def sphere(name, m, world, scale, parent=None, rot=(0,0,0)):
+        small = max(scale) < 0.13
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=12 if small else 20, ring_count=8 if small else 12, radius=1)
+        o = bpy.context.active_object; o.name = name; o.data.name = name
+        o.data.materials.append(mats[m]); smooth(o)
+        o.parent = parent
+        o.location = Vector(world) - (parent.matrix_world.translation if parent else Vector((0,0,0)))
+        o.scale = scale; o.rotation_euler = rot
+        bpy.context.view_layer.update(); return o
+    def cone(name, m, world, r, depth, parent=None, rot=(0,0,0), verts=16):
+        bpy.ops.mesh.primitive_cone_add(vertices=verts, radius1=r, radius2=0, depth=depth)
+        o = bpy.context.active_object; o.name = name; o.data.name = name
+        o.data.materials.append(mats[m]); smooth(o)
+        o.parent = parent
+        o.location = Vector(world) - (parent.matrix_world.translation if parent else Vector((0,0,0)))
+        o.rotation_euler = rot
+        bpy.context.view_layer.update(); return o
+
+    # ---- rig of empties (face looks toward -Y)
+    root = empty("Pip", (0,0,0))
+    head = empty("Head", (0,0,1.2), root)
+    tailP = empty("TailPivot", (0.12,0.30,0.22), root)
+    earLP = empty("EarL_Pivot", (-0.40,0.02,1.55), head)
+    earRP = empty("EarR_Pivot", ( 0.40,0.02,1.55), head)
+    earLP.rotation_euler = (0, -0.28, 0); earRP.rotation_euler = (0, 0.28, 0)
+
+    # ---- body
+    body = sphere("Body", "fur", (0,0,0.55), (0.42,0.36,0.50), root)
+    sphere("Belly", "fur_light", (0,-0.20,0.50), (0.29,0.20,0.36), root)
+    armL = sphere("Arm_L", "fur", (-0.34,-0.20,0.62), (0.10,0.10,0.22), root, (0,0.15,0))
+    armR = sphere("Arm_R", "fur", ( 0.34,-0.20,0.62), (0.10,0.10,0.22), root, (0,-0.15,0))
+    sphere("Paw_L", "fur_dark", (-0.36,-0.22,0.42), (0.09,0.09,0.08), root)
+    sphere("Paw_R", "fur_dark", ( 0.36,-0.22,0.42), (0.09,0.09,0.08), root)
+    sphere("Foot_L", "fur_dark", (-0.20,-0.30,0.10), (0.15,0.22,0.09), root)
+    sphere("Foot_R", "fur_dark", ( 0.20,-0.30,0.10), (0.15,0.22,0.09), root)
+
+    # ---- head
+    sphere("HeadMesh", "fur", (0,0,1.22), (0.64,0.54,0.50), head)
+    sphere("Muzzle", "fur_light", (0,-0.40,1.10), (0.24,0.17,0.15), head)
+    sphere("CheekFluff_L", "fur_light", (-0.52,-0.12,1.12), (0.20,0.16,0.17), head)
+    sphere("CheekFluff_R", "fur_light", ( 0.52,-0.12,1.12), (0.20,0.16,0.17), head)
+    sphere("Nose", "fur_dark", (0,-0.55,1.17), (0.07,0.05,0.05), head)
+    sphere("Blush_L", "blush", (-0.36,-0.40,1.10), (0.10,0.03,0.07), head, (0,0,0.3))
+    sphere("Blush_R", "blush", ( 0.36,-0.40,1.10), (0.10,0.03,0.07), head, (0,0,-0.3))
+    eyeL = sphere("Eye_L", "eye", (-0.24,-0.48,1.27), (0.095,0.06,0.145), head)
+    eyeR = sphere("Eye_R", "eye", ( 0.24,-0.48,1.27), (0.095,0.06,0.145), head)
+    sphere("EyeShine_L", "shine", (-0.262,-0.525,1.32), (0.032,0.018,0.04), head)
+    sphere("EyeShine_R", "shine", ( 0.218,-0.525,1.32), (0.032,0.018,0.04), head)
+    cone("Ear_L", "fur", (-0.40,0.02,1.77), 0.21, 0.52, earLP)
+    cone("Ear_R", "fur", ( 0.40,0.02,1.77), 0.21, 0.52, earRP)
+    cone("EarInner_L", "ear_inner", (-0.40,-0.05,1.73), 0.12, 0.36, earLP)
+    cone("EarInner_R", "ear_inner", ( 0.40,-0.05,1.73), 0.12, 0.36, earRP)
+
+    # ---- tail
+    sphere("Tail", "fur", (0.12,0.51,0.56), (0.23,0.25,0.60), tailP, (-0.55,0,0))
+    sphere("TailTip", "fur_light", (0.12,0.80,1.04), (0.21,0.22,0.24), tailP, (-0.55,0,0))
+
+    # ---- accessories (separate objects, hidden in renders; the web page toggles them by name)
+    cone("hat_crown", "gold", (0,0,1.86), 0.40, 0.30, head, (0,0,0), verts=5)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=12, radius=1)
+    bn = bpy.context.active_object; bn.name = "hat_beanie"; bn.data.materials.append(mats["beanie"]); smooth(bn)
+    bn.parent = head; bn.location = Vector((0,0,1.68)) - head.matrix_world.translation; bn.scale = (0.56,0.50,0.34)
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.13, minor_radius=0.02, major_segments=32, minor_segments=8)
+    gl = bpy.context.active_object; gl.name = "glasses_round_L"; gl.data.materials.append(mats["glass_frame"])
+    gl.parent = head; gl.location = Vector((-0.24,-0.53,1.27)) - head.matrix_world.translation; gl.rotation_euler = (math.pi/2,0,0)
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.13, minor_radius=0.02, major_segments=32, minor_segments=8)
+    gr = bpy.context.active_object; gr.name = "glasses_round_R"; gr.data.materials.append(mats["glass_frame"])
+    gr.parent = head; gr.location = Vector(( 0.24,-0.53,1.27)) - head.matrix_world.translation; gr.rotation_euler = (math.pi/2,0,0)
+    bpy.context.view_layer.update()
+    acc = [bpy.data.objects[n] for n in ("hat_crown","hat_beanie","glasses_round_L","glasses_round_R")]
+    for a in acc: a.hide_render = True; a.hide_viewport = True
+    log("model built,", len(bpy.data.objects), "objects")
+
+    # ---- animations (one NLA track per clip, so the glTF has clips named idle and sleep)
+    scene = bpy.context.scene
+    scene.render.fps = 24
+    def rest(o): return {"location": tuple(o.location), "rotation_euler": tuple(o.rotation_euler), "scale": tuple(o.scale)}
+    RESTS = {o.name: rest(o) for o in bpy.data.objects}
+    def add_clip(clip, spec):
+        for name, chans in spec.items():
+            o = bpy.data.objects[name]
+            ad = o.animation_data_create()
+            act = bpy.data.actions.new(f"{clip}_{name}")
+            ad.action = act
+            for prop, keys in chans.items():
+                for f, val in keys:
+                    setattr(o, prop, val); o.keyframe_insert(prop, frame=f)
+            for prop, val in RESTS[name].items(): setattr(o, prop, val)
+            tr = ad.nla_tracks.new(); tr.name = clip
+            st = tr.strips.new(clip, 1, act); st.name = clip
+            try:
+                if hasattr(st, "action_slot") and getattr(act, "slots", None) and len(act.slots): st.action_slot = act.slots[0]
+            except Exception as e: log("slot note:", e)
+            ad.action = None
+    def S(n, k): s = RESTS[n]["scale"]; return (s[0]*k[0], s[1]*k[1], s[2]*k[2])
+    def R(n, x=0, y=0, z=0): r = RESTS[n]["rotation_euler"]; return (r[0]+x, r[1]+y, r[2]+z)
+    add_clip("idle", {
+        "Body":       {"scale": [(1,S("Body",(1,1,1))),(25,S("Body",(1.02,1.02,1.04))),(49,S("Body",(1,1,1)))]},
+        "Head":       {"rotation_euler": [(1,R("Head")),(25,R("Head",0.03,0,0.02)),(49,R("Head"))]},
+        "TailPivot":  {"rotation_euler": [(1,R("TailPivot",0,0,-0.2)),(25,R("TailPivot",0,0,0.2)),(49,R("TailPivot",0,0,-0.2))]},
+        "EarL_Pivot": {"rotation_euler": [(1,R("EarL_Pivot")),(30,R("EarL_Pivot")),(33,R("EarL_Pivot",0.3)),(36,R("EarL_Pivot")),(49,R("EarL_Pivot"))]},
+        "Eye_L":      {"scale": [(1,S("Eye_L",(1,1,1))),(28,S("Eye_L",(1,1,1))),(31,S("Eye_L",(1,1,0.1))),(34,S("Eye_L",(1,1,1))),(49,S("Eye_L",(1,1,1)))]},
+        "Eye_R":      {"scale": [(1,S("Eye_R",(1,1,1))),(28,S("Eye_R",(1,1,1))),(31,S("Eye_R",(1,1,0.1))),(34,S("Eye_R",(1,1,1))),(49,S("Eye_R",(1,1,1)))]},
+    })
+    add_clip("sleep", {
+        "Body":       {"scale": [(1,S("Body",(1,1,1))),(25,S("Body",(1.03,1.03,1.07))),(49,S("Body",(1,1,1)))]},
+        "Head":       {"rotation_euler": [(1,R("Head",0.40)),(25,R("Head",0.44)),(49,R("Head",0.40))]},
+        "TailPivot":  {"rotation_euler": [(1,R("TailPivot",0,0,-0.05)),(25,R("TailPivot",0,0,0.05)),(49,R("TailPivot",0,0,-0.05))]},
+        "EarL_Pivot": {"rotation_euler": [(1,R("EarL_Pivot",0.25)),(25,R("EarL_Pivot",0.28)),(49,R("EarL_Pivot",0.25))]},
+        "EarR_Pivot": {"rotation_euler": [(1,R("EarR_Pivot",0.25)),(25,R("EarR_Pivot",0.28)),(49,R("EarR_Pivot",0.25))]},
+        "Eye_L":      {"scale": [(1,S("Eye_L",(1,1,0.08))),(25,S("Eye_L",(1,1,0.10))),(49,S("Eye_L",(1,1,0.08)))]},
+        "Eye_R":      {"scale": [(1,S("Eye_R",(1,1,0.08))),(25,S("Eye_R",(1,1,0.10))),(49,S("Eye_R",(1,1,0.08)))]},
+    })
+    scene.frame_start, scene.frame_end = 1, 49
+    log("animations built: idle, sleep")
+
+    # ---- preview renders (Workbench: quick and GPU-safe)
+    cam = target = None
+    try:
+        cam_d = bpy.data.cameras.new("Cam"); cam = bpy.data.objects.new("Cam", cam_d); bpy.context.collection.objects.link(cam)
+        cam_d.lens = 70; scene.camera = cam
+        target = bpy.data.objects.new("Target", None); bpy.context.collection.objects.link(target); target.location = (0,0,1.0)
+        c = cam.constraints.new('TRACK_TO'); c.target = target; c.track_axis = 'TRACK_NEGATIVE_Z'; c.up_axis = 'UP_Y'
+        scene.render.engine = 'BLENDER_WORKBENCH'
+        sh = scene.display.shading; sh.light = 'STUDIO'; sh.color_type = 'MATERIAL'
+        scene.render.resolution_x, scene.render.resolution_y = 700, 800
+        scene.world = scene.world or bpy.data.worlds.new("W")
+        scene.world.color = (0.80, 0.90, 0.85)
+        try: scene.view_settings.view_transform = 'Standard'
+        except Exception as e: log("view transform note:", e)
+        for o in bpy.data.objects:
+            if o.animation_data:
+                for t in o.animation_data.nla_tracks: t.mute = (t.name == 'sleep')
+        scene.frame_set(1)
+        for label, loc in (("front", (0,-6.0,1.7)), ("three_quarter", (3.6,-5.0,2.2))):
+            cam.location = loc; bpy.context.view_layer.update()
+            scene.render.filepath = os.path.join(OUT, f"preview_{label}.png")
+            bpy.ops.render.render(write_still=True)
+        for a in (acc[0], acc[2], acc[3]): a.hide_render = False; a.hide_viewport = False
+        cam.location = (0,-6.0,1.9); bpy.context.view_layer.update()
+        scene.render.filepath = os.path.join(OUT, "preview_accessories.png")
+        bpy.ops.render.render(write_still=True)
+        for a in acc: a.hide_render = True
+        for o in bpy.data.objects:
+            if o.animation_data:
+                for t in o.animation_data.nla_tracks: t.mute = False
+        log("previews rendered")
+    except Exception:
+        log("preview failed:\n" + traceback.format_exc())
+
+    # ---- save + export
+    blend = os.path.join(OUT, "pip.blend")
+    try:
+        bpy.ops.wm.save_as_mainfile(filepath=blend); log("saved", blend)
+    except Exception: log("save failed:\n" + traceback.format_exc())
+    glb = os.path.join(OUT, "pip.glb")
+    for a in acc: a.hide_viewport = False
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in bpy.data.objects:
+        if o.name not in ("Cam", "Target"): o.select_set(True)
+    kw = dict(filepath=glb, export_format='GLB', use_selection=True, export_animations=True, export_apply=False, export_cameras=False, export_lights=False)
+    try:
+        bpy.ops.export_scene.gltf(export_animation_mode='NLA_TRACKS', **kw); log("exported with NLA_TRACKS")
+    except Exception:
+        log("NLA export failed:\n" + traceback.format_exc())
+        bpy.ops.export_scene.gltf(**kw); log("exported with defaults")
+    log("glb size", os.path.getsize(glb), "bytes")
+
+try:
+    main(); log("DONE")
+except Exception:
+    log("FAILED:\n" + traceback.format_exc())
