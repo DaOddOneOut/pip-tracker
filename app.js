@@ -33,7 +33,7 @@ glasses:0, meals:0, workouts:0, feeds:0, plays:0, cal:0, burn:0, questsDone:[],
 xp:0, level:1, coins:100,
 streak:0, best:0, freezes:0, broke:false, history:{},
 owned:['forest'], equipped:{hat:null, face:null, neck:null, bg:'forest'},
-name:'Pip', waterGoal:8, setup:false
+name:'Pip', waterGoal:8, setup:false, theme:'auto'
 };
 }
 function load(){
@@ -66,6 +66,9 @@ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){}
 }
 const S = load();
 if(![6,8,10,12].includes(S.waterGoal)) S.waterGoal = 8;
+if(!['auto','light','dark'].includes(S.theme)) S.theme = 'auto';
+function applyTheme(t){ const r = document.documentElement; if(t === 'light' || t === 'dark') r.setAttribute('data-theme', t); else r.removeAttribute('data-theme'); }
+applyTheme(S.theme);
 if(typeof S.name !== 'string' || !S.name.trim()) S.name = 'Pip';
 const WG = () => S.waterGoal;
 const nm = t => String(t).replace(/\bPip\b/g, S.name);
@@ -381,14 +384,44 @@ function addWater(){
 if(S.glasses >= WG()){ toast('Water goal reached 💧'); return; }
 S.glasses++; reward(3, 2); toast('+8 oz water 💧');
 }
-function logMeal(){
+function addMeal(c){
 if(S.meals >= CAPS.meals){ toast('That is plenty of meals for today 🍽️'); return; }
-S.meals++; S.cal += 210; reward(20, 5); toast('Meal logged · +20 XP');
+S.meals++; S.cal += c; reward(20, 5); toast('Meal logged · ' + c + ' kcal · +20 XP');
 }
-function logWorkout(){
+function addWorkout(c){
 if(S.workouts >= CAPS.workouts){ toast('Great effort. Rest up for today 💪'); return; }
-S.workouts++; S.burn += 90; reward(25, 10); toast('Workout logged · +25 XP');
+S.workouts++; S.burn += c; reward(25, 10); toast('Workout logged · ' + c + ' kcal · +25 XP');
 }
+const LOG = {
+meal:{emoji:'🍽️', title:'Log a meal', label:'Calories eaten', def:210, max:5000, chips:[150,300,500,800], fn:addMeal},
+workout:{emoji:'💪', title:'Log a workout', label:'Calories burned', def:90, max:3000, chips:[50,100,200,300], fn:addWorkout}
+};
+let logKind = null;
+function openLog(kind){
+if(kind === 'meal' && S.meals >= CAPS.meals){ toast('That is plenty of meals for today 🍽️'); return; }
+if(kind === 'workout' && S.workouts >= CAPS.workouts){ toast('Great effort. Rest up for today 💪'); return; }
+logKind = kind; const c = LOG[kind];
+$('logEmoji').textContent = c.emoji; $('logTitle').textContent = c.title; $('logLbl').textContent = c.label + ' (kcal)';
+$('logIn').value = ''; $('logIn').max = c.max; $('logErr').textContent = '';
+$('logChips').innerHTML = c.chips.map(n => '<button type="button" data-n="' + n + '">' + n + '</button>').join('');
+$('logQuick').textContent = 'Skip, use ' + c.def + ' kcal';
+$('logOverlay').classList.add('show'); $('logIn').focus();
+}
+function closeLog(){ $('logOverlay').classList.remove('show'); logKind = null; }
+function submitLog(useDef){
+if(!logKind) return;
+const c = LOG[logKind]; const raw = $('logIn').value.trim();
+const v = useDef ? c.def : Number(raw);
+if(!useDef && (!raw || !Number.isInteger(v) || v < 1)){ $('logErr').textContent = 'Enter a whole number, or skip to use ' + c.def + '.'; return; }
+if(v > c.max){ $('logErr').textContent = 'That looks too high. The limit is ' + c.max + ' kcal.'; return; }
+const fn = c.fn; closeLog(); fn(v);
+}
+$('logSave').addEventListener('click', () => submitLog(false));
+$('logQuick').addEventListener('click', () => submitLog(true));
+$('logCancel').addEventListener('click', closeLog);
+$('logIn').addEventListener('keydown', e => { if(e.key === 'Enter') submitLog(false); });
+$('logChips').addEventListener('click', e => { const b = e.target.closest('button[data-n]'); if(b){ $('logIn').value = b.dataset.n; $('logErr').textContent = ''; } });
+document.addEventListener('keydown', e => { if(e.key === 'Escape' && $('logOverlay').classList.contains('show')) closeLog(); });
 function feed(){
 if(S.feeds >= CAPS.feeds){ toast('Pip is full for today 🍎'); return; }
 const hungry = computeMood() === 'hungry';
@@ -429,12 +462,14 @@ setTimeout(renderMood, 2200);
 confetti(n);
 }
 /* ---------- setup ---------- */
-let setupGoal = 8;
+let setupGoal = 8, setupTheme = 'auto';
+function closeSetup(){ $('setupOverlay').classList.remove('show'); setupTheme = S.theme; applyTheme(S.theme); }
 function openSetup(first){
-$('nameIn').value = S.name; setupGoal = WG();
+$('nameIn').value = S.name; setupGoal = WG(); setupTheme = S.theme;
+document.querySelectorAll('#themeSeg button').forEach(b => b.classList.toggle('on', b.dataset.t === setupTheme));
 document.querySelectorAll('#goalSeg button').forEach(b => b.classList.toggle('on', +b.dataset.g === setupGoal));
 $('setupTitle').textContent = first ? 'Meet your fox' : 'Settings';
-$('setupMsg').textContent = first ? 'Name your companion and pick a daily water goal. You can change these later with the gear button.' : 'Change your companion name or your daily water goal.';
+$('setupMsg').textContent = first ? 'Name your companion and pick a daily water goal. You can change these later with the gear button.' : 'Change your companion name, water goal or look.';
 $('setupSave').textContent = first ? 'Start' : 'Save';
 $('setupCancel').hidden = first;
 $('setupOverlay').classList.add('show'); $('nameIn').focus();
@@ -442,7 +477,7 @@ $('setupOverlay').classList.add('show'); $('nameIn').focus();
 function saveSetup(){
 const first = !S.setup;
 S.name = $('nameIn').value.replace(/[<>&"]/g, '').trim().slice(0, 12) || 'Pip';
-S.waterGoal = setupGoal; S.setup = true;
+S.waterGoal = setupGoal; S.theme = setupTheme; S.setup = true;
 save(); $('setupOverlay').classList.remove('show'); renderAll();
 toast(first ? 'Nice to meet you, ' + S.name + '! 🦊' : 'Saved ✓');
 }
@@ -451,10 +486,14 @@ setupGoal = +b.dataset.g;
 document.querySelectorAll('#goalSeg button').forEach(x => x.classList.toggle('on', x === b));
 }));
 $('setupSave').addEventListener('click', saveSetup);
-$('setupCancel').addEventListener('click', () => $('setupOverlay').classList.remove('show'));
+$('setupCancel').addEventListener('click', closeSetup);
+document.querySelectorAll('#themeSeg button').forEach(b => b.addEventListener('click', () => {
+setupTheme = b.dataset.t; applyTheme(setupTheme);
+document.querySelectorAll('#themeSeg button').forEach(x => x.classList.toggle('on', x === b));
+}));
 $('nameIn').addEventListener('keydown', e => { if(e.key === 'Enter') saveSetup(); });
 $('btnSettings').addEventListener('click', () => openSetup(false));
-document.addEventListener('keydown', e => { if(e.key === 'Escape' && S.setup && $('setupOverlay').classList.contains('show')) $('setupOverlay').classList.remove('show'); });
+document.addEventListener('keydown', e => { if(e.key === 'Escape' && S.setup && $('setupOverlay').classList.contains('show')) closeSetup(); });
 function poke(){ bounce(); sparkle('💗'); }
 function equip(id){
 const it = ITEMS.find(i => i.id === id); if(!it || !S.owned.includes(id)) return;
@@ -478,8 +517,8 @@ window.scrollTo(0, 0);
 }
 function setShopTab(t){ shopTab = t; renderShop(); }
 document.querySelectorAll('.quest-card').forEach(c => c.addEventListener('click', completeQuest));
-$('btnMeal').addEventListener('click', logMeal);
-$('btnWorkout').addEventListener('click', logWorkout);
+$('btnMeal').addEventListener('click', () => openLog('meal'));
+$('btnWorkout').addEventListener('click', () => openLog('workout'));
 $('btnFeed').addEventListener('click', feed);
 $('btnPlay').addEventListener('click', play);
 $('btnDress').addEventListener('click', () => { setView('shop'); setShopTab('closet'); });
