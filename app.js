@@ -159,7 +159,14 @@ hungry: {eyes:'open', mouth:'oh', thought:'🍎', line:'Pip is hungry. Log a mea
 thirsty: {eyes:'open', mouth:'pant', thought:'💧', line:'Pip is thirsty. Have some water!'},
 lonely: {eyes:'sad', mouth:'frown', thought:'☁️', line:'Pip missed you. Do one thing to start a new streak.'}
 };
-const VB_STD = '110 -70 1060 1300', VB_MYSTIC = '-80 -120 1300 1370';
+const VB_STD = '110 -70 1060 1300', VB_MYSTIC = '-60 -100 1260 1320';
+const ART_VB = {bow:'380 120 350 200', party:'395 -75 320 380', beanie:'185 20 740 450', crown:'320 0 470 300', round:'235 415 655 220', shades:'235 440 655 220', scarf:'265 770 560 330', bowtie:'385 770 320 130'};
+function itemArt(it){
+const g = document.querySelector('#petSvg .acc[data-id="' + it.id + '"]');
+if(!g || !ART_VB[it.id]) return it.icon;
+const c = g.cloneNode(true); c.style.display = '';
+return '<svg class="pv" viewBox="' + ART_VB[it.id] + '" aria-hidden="true">' + c.outerHTML + '</svg>';
+}
 function renderPet(){
 const svg = $('petSvg');
 let hat = false;
@@ -240,7 +247,7 @@ let shopTab = 'shop';
 function itemCard(it){
 const closet = shopTab === 'closet';
 const owned = S.owned.includes(it.id), eq = S.equipped[it.cat] === it.id;
-const prev = it.swatch ? '<div class="swatch" style="background:' + it.swatch + '"></div>' : '<div class="prev">' + it.icon + '</div>';
+const prev = it.swatch ? '<div class="swatch" style="background:' + it.swatch + '"></div>' : '<div class="prev">' + itemArt(it) + '</div>';
 let btn;
 if(closet){
 if(eq) btn = it.cat === 'bg' ? '<button class="btn-item on" disabled>Equipped ✓</button>' : '<button class="btn-item on" data-act="equip" data-id="' + it.id + '">Take off</button>';
