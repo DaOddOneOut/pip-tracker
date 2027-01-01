@@ -91,6 +91,26 @@ def main():
     sphere("Foot_L", "fur_dark", (-0.15,-0.10,0.09), (0.13,0.17,0.08), root)
     sphere("Foot_R", "fur_dark", ( 0.15,-0.10,0.09), (0.13,0.17,0.08), root)
 
+    # ---- merge torso + arms + legs into ONE smooth mesh (keeps the name "Body" so the idle breathing still works)
+    try:
+        parts = [bpy.data.objects[n] for n in ("Leg_L","Leg_R")]
+        bpy.ops.object.select_all(action='DESELECT')
+        for o in parts + [body]: o.select_set(True)
+        bpy.context.view_layer.objects.active = body
+        bpy.ops.object.join()
+        bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+        body.data.name = "Body"
+        body.data.remesh_voxel_size = 0.03
+        bpy.ops.object.voxel_remesh()
+        sm = body.modifiers.new("sm", "SMOOTH"); sm.factor = 0.9; sm.iterations = 8
+        bpy.ops.object.modifier_apply(modifier="sm")
+        dc = body.modifiers.new("dc", "DECIMATE"); dc.ratio = 0.3
+        bpy.ops.object.modifier_apply(modifier="dc")
+        smooth(body)
+        log("body merged:", len(body.data.polygons), "faces")
+    except Exception:
+        log("merge failed:\n" + traceback.format_exc())
+
     # ---- head (flatter and wider; cheeks blend into the muzzle)
     sphere("HeadMesh", "fur", (0,0,1.20), (0.72,0.52,0.44), head)
     sphere("Muzzle", "fur_light", (0,-0.38,1.05), (0.40,0.21,0.17), head)
