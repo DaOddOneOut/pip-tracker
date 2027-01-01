@@ -279,7 +279,59 @@ return '<div class="evo-node ' + cls + '"><div class="evo-dot">' + (n < st ? '�
 const nx = STAGES[st];
 $('evoNext').textContent = nx ? 'Next: ' + nx.name + ' at level ' + nx.lvl + ' (' + (nx.lvl - S.level) + ' level' + (nx.lvl - S.level === 1 ? '' : 's') + ' to go)' : 'Pip has reached its final form.';
 }
-function renderAll(){ renderPet(); renderHUD(); renderMood(); renderShop(); renderStats(); }
+/* ---------- week review + streak calendar ---------- */
+const actN = k => { const h = S.history[k]; return h ? (h.w > 0) + (h.m > 0) + (h.k > 0) + (h.q > 0) : 0; };
+function daysBack(n, from){
+const out = [];
+for(let i = n-1; i >= 0; i--){ const d = new Date(); d.setDate(d.getDate() - from - i); out.push(dayKey(d)); }
+return out;
+}
+function renderWeek(){
+const cur = daysBack(7, 0), prev = daysBack(7, 7);
+const sum = (keys, f) => keys.reduce((a,k) => a + (S.history[k] ? S.history[k][f] : 0), 0);
+const act = keys => keys.filter(k => actN(k) > 0).length;
+const a = act(cur), pa = act(prev);
+let best = null;
+cur.forEach(k => { if(actN(k) > 0 && (!best || actN(k) >= actN(best))) best = k; });
+const msg = a === 7 ? 'A perfect week! Pip is beaming.' : a >= 5 ? 'Strong week. Pip is proud of you.' : a >= 3 ? 'Nice rhythm. A couple more active days and it is a great week.' : a >= 1 ? 'A start is a start. Try for one small thing each day.' : 'Nothing logged yet this week. One glass of water gets things going.';
+const d = a - pa;
+const vs = pa === 0 && a === 0 ? '' : d > 0 ? 'Up ' + d + (d === 1 ? ' active day' : ' active days') + ' from the week before.' : d < 0 ? 'Down ' + (-d) + (d === -1 ? ' active day' : ' active days') + ' from the week before.' : 'Same number of active days as the week before.';
+const chip = (v, l) => '<div class="week-chip"><b>' + v + '</b><span>' + l + '</span></div>';
+$('weekCard').innerHTML = '<div class="week-msg">' + nm(msg) + '</div><div class="week-grid">' +
+chip(a + '/7', 'Active days') + chip(sum(cur,'w'), 'Glasses') + chip(sum(cur,'m'), 'Meals') + chip(sum(cur,'k'), 'Workouts') + '</div>' +
+'<div class="week-foot">' + (best ? 'Best day: ' + fmtDay(best) + '. ' : '') + vs + '</div>';
+}
+let calMonth = null, calSel = null;
+function renderCal(){
+const now = new Date(), today = dayKey(now);
+if(!calMonth) calMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+if(!calSel) calSel = today;
+const y = calMonth.getFullYear(), m = calMonth.getMonth();
+$('calTitle').textContent = calMonth.toLocaleDateString('en-US', {month:'long', year:'numeric'});
+$('calDow').innerHTML = 'SMTWTFS'.split('').map(c => '<span>' + c + '</span>').join('');
+const first = new Date(y, m, 1).getDay(), count = new Date(y, m + 1, 0).getDate();
+const keys = Object.keys(S.history).sort();
+const earliest = keys.length ? parseKey(keys[0]) : now;
+const isCur = y === now.getFullYear() && m === now.getMonth();
+$('calNext').disabled = isCur;
+$('calPrev').disabled = y * 12 + m <= earliest.getFullYear() * 12 + earliest.getMonth();
+let html = '';
+for(let i = 0; i < first; i++) html += '<span class="cal-day blank"></span>';
+for(let d = 1; d <= count; d++){
+const dt = new Date(y, m, d), k = dayKey(dt), n = actN(k), future = k > today;
+const p = new Date(y, m, d - 1), nx = new Date(y, m, d + 1);
+const run = n > 0 && (actN(dayKey(p)) > 0 || (dayKey(nx) <= today && actN(dayKey(nx)) > 0));
+const cls = 'cal-day' + (future ? ' future' : ' lv' + n) + (run ? ' run' : '') + (k === today ? ' today' : '') + (k === calSel ? ' sel' : '');
+html += '<button class="' + cls + '" data-k="' + k + '"' + (future ? ' disabled' : '') + ' aria-label="' + fmtDay(k) + ': ' + (n ? n + ' of 4 goals touched' : 'nothing logged') + '">' + d + '</button>';
+}
+$('calGrid').innerHTML = html;
+const h = S.history[calSel];
+$('calDetail').textContent = fmtDay(calSel) + ' · ' + (h && actN(calSel) ? '💧 ' + h.w + (h.w === 1 ? ' glass' : ' glasses') + ' · 🍽️ ' + h.m + (h.m === 1 ? ' meal' : ' meals') + ' · 💪 ' + h.k + (h.k === 1 ? ' workout' : ' workouts') + ' · ✅ ' + h.q + (h.q === 1 ? ' quest' : ' quests') : 'Nothing logged');
+}
+$('calPrev').addEventListener('click', () => { calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() - 1, 1); renderCal(); });
+$('calNext').addEventListener('click', () => { calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + 1, 1); renderCal(); });
+$('calGrid').addEventListener('click', e => { const b = e.target.closest('.cal-day[data-k]'); if(b && !b.disabled){ calSel = b.dataset.k; renderCal(); } });
+function renderAll(){ renderPet(); renderHUD(); renderMood(); renderShop(); renderStats(); renderWeek(); renderCal(); }
 let toastTimer;
 function toast(msg, ms){
 const t = $('toast'); t.textContent = nm(msg); t.classList.add('show');
@@ -306,7 +358,7 @@ S.coins += coins; S.xp += xp;
 let leveled = 0; const stageBefore = stageOf(S.level);
 while(S.xp >= xpNeeded(S.level)){ S.xp -= xpNeeded(S.level); S.level++; S.coins += 50; leveled = S.level; }
 const evolved = stageOf(S.level) > stageBefore;
-save(); renderPet(); renderHUD(); renderMood(); renderShop(); renderStats(); bounce();
+save(); renderPet(); renderHUD(); renderMood(); renderShop(); renderStats(); renderWeek(); renderCal(); bounce();
 if(evolved) evolveFx();
 if(leveled) showLevelUp(leveled, evolved); else flushNotices();
 }
@@ -421,7 +473,7 @@ function setView(v){
 document.querySelectorAll('.view').forEach(el => el.classList.toggle('active', el.id === 'view-' + v));
 document.querySelectorAll('.nav-item').forEach(n => n.classList.toggle('active', n.dataset.view === v));
 $('hero').classList.toggle('compact', v !== 'home');
-if(v === 'stats') renderStats();
+if(v === 'stats'){ renderStats(); renderWeek(); renderCal(); }
 window.scrollTo(0, 0);
 }
 function setShopTab(t){ shopTab = t; renderShop(); }
