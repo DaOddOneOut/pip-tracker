@@ -43,6 +43,16 @@ new GLTFLoader().load('pip.glb', gltf => {
       const n = new MeshPhysicalMaterial({color: m.color.clone(), roughness: glossy ? 0.15 : 0.62, metalness: 0, clearcoat: glossy ? 1 : 0.35, clearcoatRoughness: 0.35, sheen: glossy ? 0 : 0.5, sheenRoughness: 0.6, sheenColor: m.color.clone().lerp(new Color('#ffffff'), 0.5)});
       n.name = m.name; conv.set(m, n);
     } o.material = conv.get(m);
+    // tail: the exported vertex colour is a soft mask; turn it into a crisp cream tip (fur colour swaps leave the cream alone)
+    if(o.geometry && o.geometry.attributes.color && m.name === 'fur'){
+      const tm = o.material.clone(); tm.name = 'fur'; tm.vertexColors = true;
+      const cream = new Color('#FCF0DB');
+      tm.onBeforeCompile = sh => {
+        sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>',
+          'float tipM = smoothstep(0.46, 0.54, vColor.r); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(' + cream.r.toFixed(4) + ',' + cream.g.toFixed(4) + ',' + cream.b.toFixed(4) + '), tipM);');
+      };
+      o.material = tm;
+    }
   }});
   mixer = new AnimationMixer(pip);
   gltf.animations.forEach(a => { actions[a.name] = mixer.clipAction(a); actions[a.name].setLoop(LoopRepeat, Infinity); });

@@ -149,7 +149,7 @@ def main():
         bpy.ops.object.select_all(action='DESELECT'); tail.select_set(True)
         bpy.context.view_layer.objects.active = tail
         bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
-        tail.data.remesh_voxel_size = 0.045
+        tail.data.remesh_voxel_size = 0.04
         bpy.ops.object.voxel_remesh()
         CURL = 0.30
         bm = bmesh.new(); bm.from_mesh(tail.data)
@@ -159,7 +159,6 @@ def main():
         bm.to_mesh(tail.data); bm.free()
         sm = tail.modifiers.new("sm", "SMOOTH"); sm.factor = 0.8; sm.iterations = 4
         bpy.ops.object.modifier_apply(modifier="sm")
-        tail.data.materials.append(mats["fur_light"])
         exv = Vector((1,0,0)); eyv = Vector((0, ax.z, -ax.y))
         def zig_thresh(c):
             t = c.dot(ax); k = (t + 0.66) / 1.32
@@ -167,19 +166,13 @@ def main():
             ang = math.atan2(c.dot(eyv), cx)
             zig = abs(((ang / math.tau) * 5.0) % 1.0 - 0.5) * 2.0
             return t, 0.10 + 0.22 * zig
-        for _ in range(2):
-            bm = bmesh.new(); bm.from_mesh(tail.data)
-            edges = set()
-            for f in bm.faces:
-                t, th = zig_thresh(f.calc_center_median())
-                if abs(t - th) < 0.10:
-                    for e in f.edges: edges.add(e)
-            if edges:
-                bmesh.ops.subdivide_edges(bm, edges=list(edges), cuts=1, use_grid_fill=True)
-            bm.to_mesh(tail.data); bm.free()
-        for poly in tail.data.polygons:
-            t, th = zig_thresh(poly.center)
-            poly.material_index = 1 if t > th else 0
+        # smooth per-vertex mask (0 = orange fur, 1 = cream tip); the web viewer turns it into a clean zigzag edge
+        mask = tail.data.color_attributes.new("mask", "FLOAT_COLOR", "POINT")
+        for i, v in enumerate(tail.data.vertices):
+            t, th = zig_thresh(v.co)
+            d = max(0.0, min(1.0, 0.5 + (t - th) / 0.10))
+            mask.data[i].color = (d, d, d, 1.0)
+        tail.data.color_attributes.active_color = mask
         smooth(tail)
         log("tail built:", len(tail.data.polygons), "faces")
     except Exception:
@@ -320,7 +313,11 @@ def main():
         if o.name not in ("Cam", "Target"): o.select_set(True)
     kw = dict(filepath=glb, export_format='GLB', use_selection=True, export_animations=True, export_apply=False, export_cameras=False, export_lights=False)
     try:
-        bpy.ops.export_scene.gltf(export_animation_mode='NLA_TRACKS', **kw); log("exported with NLA_TRACKS")
+        try:
+            bpy.ops.export_scene.gltf(export_animation_mode='NLA_TRACKS', export_vertex_color='ACTIVE', **kw); log("exported with NLA_TRACKS + vertex colour")
+        except TypeError:
+            log("vertex colour option not accepted, exporting without")
+            bpy.ops.export_scene.gltf(export_animation_mode='NLA_TRACKS', **kw); log("exported with NLA_TRACKS")
     except Exception:
         log("NLA export failed:\n" + traceback.format_exc())
         bpy.ops.export_scene.gltf(**kw); log("exported with defaults")
