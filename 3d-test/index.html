@@ -20,17 +20,11 @@ button.on{background:var(--moss-700);color:#fff}
 #furs button.on{box-shadow:0 0 0 3px var(--amber)}
 #stage{transition:background-color .6s}
 #stage[data-stage="4"]{background:linear-gradient(180deg,#3B3F77 0%,#7C6FA8 55%,#E9B9B0 100%)}
-#bubble{position:absolute;top:16px;right:18px;min-width:54px;height:46px;padding:0 12px;border-radius:24px;background:#fff;display:grid;place-items:center;font-size:24px;box-shadow:0 3px 10px rgba(27,43,34,.14);opacity:0;transform:scale(.6);transform-origin:0 100%;transition:opacity .25s,transform .25s;pointer-events:none}
-#bubble::before,#bubble::after{content:"";position:absolute;border-radius:50%;background:#fff}
-#bubble::before{width:12px;height:12px;left:-4px;bottom:-6px}
-#bubble::after{width:7px;height:7px;left:-13px;bottom:-15px}
-#bubble.show{opacity:1;transform:none}
 #line{margin:12px 2px 0;font-size:15px;min-height:20px;text-align:center}
-@media (prefers-reduced-motion:reduce){#bubble{transition:none}}
 </style></head>
 <body><main>
 <h1>Pip in 3D</h1><p>Test page. Not part of the app yet.</p>
-<div id="stage"><canvas id="c" aria-label="3D Pip. Drag to turn him."></canvas><div id="bubble" aria-hidden="true"></div></div>
+<div id="stage"><canvas id="c" aria-label="3D Pip. Drag to turn him."></canvas></div>
 <div id="line" aria-live="polite"></div>
 <div id="info" role="status">Loading…</div>
 <div id="ui" hidden>
