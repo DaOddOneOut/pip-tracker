@@ -281,8 +281,8 @@ def main():
     # ---------------------------------------------------------------- face
     for s, sx in (("L", -1), ("R", 1)):
         p, n = on_face(sx * 0.285, 1.345); n = n * A(1, 1, .45); n /= np.linalg.norm(n)
-        rim = ball(f"EyeRim_{s}", "eye_rim", p - n * .010, (.128, .030, .146), head, n, 24, 12)
-        eye = ball(f"Eye_{s}", "eye_iris", p - n * .004, (.113, .040, .131), head, n, 24, 14)
+        rim = ball(f"EyeRim_{s}", "eye_rim", p - n * .010, (.1245, .022, .1425), head, n, 24, 12)
+        eye = ball(f"Eye_{s}", "eye_iris", p - n * .004, (.113, .0285, .131), head, n, 24, 14)
         # iris glow and highlights ride on the eye, so they close with it
         for nm, m, cx, cz, rx, rz, lift in ((f"EyePupil_{s}", "eye", 0, .018, .088, .096, 1.03), (f"EyeShine_{s}", "shine", -.034, .056, .033, .037, 1.07), (f"EyeShine2_{s}", "shine", .038, -.050, .016, .017, 1.07)):
             V, T = [(cx, cz)], []                      # a disc laid on the curve of the eye
@@ -290,12 +290,27 @@ def main():
             for q in range(24):
                 q2 = (q + 1) % 24; T.append((0, 1 + q, 1 + q2))
                 for k in range(4): a, b = 1 + k * 24 + q, 1 + k * 24 + q2; T += [(a, a + 24, b), (b, a + 24, b + 24)]
-            V = np.array([(x, -.040 * lift * math.sqrt(max(0, 1 - (x / .113) ** 2 - (z / .131) ** 2)) - .0006, z) for x, z in V])
-            N = V / A(.113, .04, .131) ** 2; N /= np.linalg.norm(N, axis=1, keepdims=True)
+            V = np.array([(x, -.0285 * lift * math.sqrt(max(0, 1 - (x / .113) ** 2 - (z / .131) ** 2)) - .0006, z) for x, z in V])
+            N = V / A(.113, .0285, .131) ** 2; N /= np.linalg.norm(N, axis=1, keepdims=True)
             o = mesh(nm, V, T, [m] * len(T), (0, 0, 0), None, N); o.parent = eye; o.location = (0, 0, 0)
-        # closed-eye curve, hidden (tiny) until he blinks or sleeps
-        arc = [on_face(sx * 0.285 + .11 * math.cos(a), 1.345 - .045 * math.sin(a) + .01, lift=.006)[0] for a in np.linspace(0, math.pi, 13)]
-        lid = tube(f"Lid_{s}", "nose", arc, .0125, head, tuple(p)); lid.scale = (.001,) * 3
+        # real eyelids: two curved shells hugging the eye that swing shut; the upper one carries the lash line
+        ls = bpy.data.objects.new(f"Lids_{s}", None); ls.empty_display_size = .05; col.objects.link(ls); ls.parent = head; ls.location = eye.location; ls.rotation_euler = eye.rotation_euler; ls.scale = (.1315, .0350, .1495)
+        for nm, f0, f1, line in ((f"LidTop_{s}", -38, 112, 9), (f"LidLow_{s}", -150, -37, 0)):
+            rows = ([f0, f0 + line / 2, f0 + line] if line else [f0]) + list(np.linspace(f0 + line, f1, 11)[1:]); na = 18; V, T, M = [], [], []
+            for f_ in rows:
+                for k in range(na + 1):
+                    a_ = math.pi * k / na; V.append((math.cos(a_), -math.sin(a_) * math.cos(math.radians(f_)), math.sin(a_) * math.sin(math.radians(f_))))
+            for q in range(len(rows) - 1):
+                for k in range(na):
+                    a, b = q * (na + 1) + k, q * (na + 1) + k + 1; m = "nose" if line and q < 2 else "fur"
+                    if k > 0: T.append((a, a + na + 1, b) if k == na - 1 else (a, a + na + 1, b)); M.append(m)
+                    if k < na - 1: T.append((b, a + na + 1, b + na + 1)); M.append(m)
+            V = np.array(V); T = [t for t in T]
+            g0 = np.cross(V[T[40][1]] - V[T[40][0]], V[T[40][2]] - V[T[40][0]]) @ V[T[40][0]]
+            if g0 < 0: T = [(a, c, b) for a, b, c in T]
+            update(); MW = np.array(ls.matrix_world); WP = V @ MW[:3, :3].T + MW[:3, 3]
+            NL = grad(head_core, project(head_core, WP, 6)) @ MW[:3, :3]; NL /= np.linalg.norm(NL, axis=1, keepdims=True)   # borrow the face's own shading, so a shut lid blends in
+            o = mesh(nm, V, T, M, (0, 0, 0), None, NL); o.parent = ls; o.rotation_euler = (math.radians(-135 if line else 60), 0, 0)
         p, n = on_face(sx * 0.285, 1.560); ball(f"Brow_{s}", "fur_light", p, (.068, .020, .026), head, n, 16, 8, roll=sx * .10)
         p, n = on_face(sx * 0.435, 1.175); ball(f"Blush_{s}", "blush", p - n * .004, (.078, .013, .048), head, n, 18, 8)
     def nose(P):
@@ -427,10 +442,11 @@ def main():
              "LegL_Pivot": three("LegL_Pivot", (-1.42, 0, -.56), (-1.40, 0, -.56)), "LegR_Pivot": three("LegR_Pivot", (-1.42, 0, .56), (-1.40, 0, .56)),
              "ArmL_Pivot": three("ArmL_Pivot", (-.74, -.04, .74), (-.78, -.03, .74)), "ArmR_Pivot": three("ArmR_Pivot", (-.74, .04, -.74), (-.78, .03, -.74)),
              "EarL_Pivot": three("EarL_Pivot", (.05, -.22, 0), (.05, -.17, 0)), "EarR_Pivot": three("EarR_Pivot", (.05, .22, 0), (.05, .17, 0))}
-    for s in "LR":
-        for n in ("Eye", "EyeRim"):
-            idle[f"{n}_{s}"] = {"scale": blink(E1, E0)}; sleep[f"{n}_{s}"] = {"scale": [(1, E0), (37, (.002,) * 3), (73, E0)]}
-        idle[f"Lid_{s}"] = {"scale": blink(E0, E1)}; sleep[f"Lid_{s}"] = {"scale": [(1, E1), (37, (1.02,) * 3), (73, E1)]}
+    for s in "LR":                                   # 0 = shut, 1 = open (rest pose)
+        for n, op in (("LidTop", math.radians(-135)), ("LidLow", math.radians(60))):
+            pose = lambda k, op=op: (op * k, 0, 0)
+            idle[f"{n}_{s}"] = {"rotation_euler": [(1, pose(1)), (46, pose(1)), (50, pose(0)), (52, pose(0)), (57, pose(1)), (73, pose(1))]}
+            sleep[f"{n}_{s}"] = {"rotation_euler": [(1, pose(0)), (37, pose(.03)), (73, pose(0))]}
     clip("idle", idle); clip("sleep", sleep); log("animations built: idle, sleep")
     def solo(name):
         for o in bpy.data.objects:
@@ -459,7 +475,7 @@ def main():
                 cam.rotation_euler = (t - cam.location).to_track_quat('-Z', 'Y').to_euler(); update()
                 sc.render.filepath = os.path.join(OUT, f"preview_v2_1_{label}.png"); bpy.ops.render.render(write_still=True)
             todo = os.environ.get("PIP_SHOTS", "front,three_quarter,side,back,sleep,crown,beanie_glasses").split(",")
-            S = dict(front=(0,), three_quarter=(-35,), side=(90,), back=(180,), sleep=(-15, 10, "sleep"), sleep_side=(-75, 10, "sleep"), sleep_front=(20, 10, "sleep"), crown=(-15, 8, "idle", 1, (cr,)), beanie_glasses=(-15, 8, "idle", 1, (be, gl)))
+            S = dict(front=(0,), three_quarter=(-35,), side=(90,), back=(180,), sleep=(-15, 10, "sleep"), sleep_side=(-75, 10, "sleep"), sleep_front=(20, 10, "sleep"), blink1=(-15, 8, "idle", 47), blink2=(-15, 8, "idle", 48), blink3=(-15, 8, "idle", 51), crown=(-15, 8, "idle", 1, (cr,)), beanie_glasses=(-15, 8, "idle", 1, (be, gl)))
             for k in todo: shot(k, *S[k])
             log("previews rendered:", ", ".join(todo))
         except Exception: log("preview failed:\n" + traceback.format_exc())
