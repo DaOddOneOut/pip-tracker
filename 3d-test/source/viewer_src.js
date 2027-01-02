@@ -1,4 +1,4 @@
-import { Group, Scene, PerspectiveCamera, WebGLRenderer, HemisphereLight, DirectionalLight, AnimationMixer, LoopRepeat, Clock, Color, Box3, Vector3, PCFSoftShadowMap, MeshPhysicalMaterial, SRGBColorSpace } from 'three';
+import { Group, Scene, PerspectiveCamera, WebGLRenderer, HemisphereLight, DirectionalLight, AnimationMixer, LoopRepeat, Clock, Color, PCFShadowMap, MeshPhysicalMaterial, SRGBColorSpace } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 const $ = id => document.getElementById(id);
@@ -14,8 +14,12 @@ try{
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 const scene = new Scene();
 const cam = new PerspectiveCamera(32, 1, 0.1, 50);
-scene.add(new HemisphereLight(0xffffff, 0xd6e4d9, 1.2));
-const sun = new DirectionalLight(0xffffff, 1.7); sun.position.set(2.5, 4, 4); scene.add(sun);
+// bright, warm daylight with one soft shadow so Pip sits on the grass
+scene.add(new HemisphereLight(0xffffff, 0xe9dcc4, 2.0));
+const sun = new DirectionalLight(0xfff3e0, 2.3); sun.position.set(-2.2, 4.6, 3.6); scene.add(sun);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = PCFShadowMap;
+sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.radius = 5; sun.shadow.normalBias = 0.03; sun.shadow.bias = -0.0005;
+Object.assign(sun.shadow.camera, {left: -1.9, right: 1.9, top: 1.9, bottom: -1.9, near: 1, far: 12}); sun.shadow.camera.updateProjectionMatrix();
 const rim = new DirectionalLight(0xffe6cc, 0.9); rim.position.set(-3, 2.5, -3); scene.add(rim);
 
 function resize(){
@@ -24,35 +28,36 @@ function resize(){
 }
 addEventListener('resize', resize); resize();
 
-let pip, pivot, mixer, actions = {}, current = null, spin = 0, vel = 0, hop = 0, dragging = false, moved = 0, lastX = 0;
+let pip, pivot, world, grass = [], mixer, actions = {}, current = null, spin = 0, vel = 0, hop = 0, dragging = false, moved = 0, lastX = 0;
 const clock = new Clock();
 const t0 = performance.now();
 
+// world turns when you drag; pivot (just Pip) hops inside it. Pip's feet are at y = 0.
+world = new Group(); pivot = new Group(); world.add(pivot); scene.add(world);
+function frameShot(){   // fit Pip by height and the field by width, whatever the screen shape
+  const half = Math.tan(cam.fov * Math.PI / 360), d = Math.max(1.42 / half, 1.30 / (half * cam.aspect)) + 0.6;
+  cam.position.set(0, 0.98 + d * 0.17, d); cam.lookAt(0, 0.98, 0);
+}
+addEventListener('resize', frameShot); frameShot();
+
+new GLTFLoader().load('meadow.glb', g => {
+  g.scene.traverse(o => { if(o.isMesh){ o.receiveShadow = true; o.castShadow = !/Ground/.test(o.name) && !/Ground/.test(o.parent.name); } });
+  for(let i = 0; i < 12; i++) ['Grass_', 'Flower_'].forEach(n => { const o = g.scene.getObjectByName(n + i); if(o) grass.push(o); });
+  world.add(g.scene);
+}, undefined, () => {});   // Pip still works without the meadow
+
 new GLTFLoader().load('pip.glb', gltf => {
-  pip = gltf.scene; pivot = new Group(); pivot.add(pip); scene.add(pivot);
-  const box = new Box3().setFromObject(pip), size = box.getSize(new Vector3()), ctr = box.getCenter(new Vector3());
-  pip.position.sub(ctr);   // centre it inside the pivot
-  const dist = (size.y * 0.62) / Math.tan(cam.fov * Math.PI / 360) + size.z;
-  cam.position.set(0, size.y * 0.05, dist); cam.lookAt(0, 0, 0);
+  pip = gltf.scene; pivot.add(pip);
+  pip.traverse(o => { if(o.isMesh){ o.castShadow = true; o.receiveShadow = true; } });
   ['hat_crown','hat_beanie','glasses_round_L','glasses_round_R'].forEach(n => { const o = pip.getObjectByName(n); if(o) o.visible = false; });
   // soft vinyl-toy look: swap to physical materials with a gentle clearcoat (names kept so fur colours still swap)
   const conv = new Map();
   pip.traverse(o => { if(o.isMesh && o.material){
     const m = o.material; if(!conv.has(m)){
-      const glossy = m.name === 'eye' || m.name === 'shine';
-      const n = new MeshPhysicalMaterial({color: m.color.clone(), roughness: glossy ? 0.15 : 0.62, metalness: 0, clearcoat: glossy ? 1 : 0.35, clearcoatRoughness: 0.35, sheen: glossy ? 0 : 0.5, sheenRoughness: 0.6, sheenColor: m.color.clone().lerp(new Color('#ffffff'), 0.5)});
+      const glossy = /^(eye|eye_iris|shine|nose|gem)$/.test(m.name);
+      const n = new MeshPhysicalMaterial({color: m.color.clone(), roughness: glossy ? 0.15 : 0.72, metalness: 0, clearcoat: glossy ? 1 : 0.12, clearcoatRoughness: 0.35, sheen: glossy ? 0 : 0.5, sheenRoughness: 0.6, sheenColor: m.color.clone().lerp(new Color('#ffffff'), 0.5)});
       n.name = m.name; conv.set(m, n);
     } o.material = conv.get(m);
-    // tail: the exported vertex colour is a soft mask; turn it into a crisp cream tip (fur colour swaps leave the cream alone)
-    if(o.geometry && o.geometry.attributes.color && m.name === 'fur'){
-      const tm = o.material.clone(); tm.name = 'fur'; tm.vertexColors = true;
-      const cream = new Color('#FCF0DB');
-      tm.onBeforeCompile = sh => {
-        sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>',
-          'float tipM = smoothstep(0.46, 0.54, vColor.r); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(' + cream.r.toFixed(4) + ',' + cream.g.toFixed(4) + ',' + cream.b.toFixed(4) + '), tipM);');
-      };
-      o.material = tm;
-    }
   }});
   mixer = new AnimationMixer(pip);
   gltf.animations.forEach(a => { actions[a.name] = mixer.clipAction(a); actions[a.name].setLoop(LoopRepeat, Infinity); });
@@ -66,7 +71,7 @@ new GLTFLoader().load('pip.glb', gltf => {
 function play(name){
   const next = actions[name]; if(!next || next === current) return;
   next.reset().play();
-  if(current) current.crossFadeTo(next, 0.35, false);
+  if(current) current.crossFadeTo(next, 0.7, false);
   current = next;
   document.querySelectorAll('#anims button').forEach(b => b.classList.toggle('on', b.dataset.a === name));
   window.__pipClip = name;
@@ -100,9 +105,11 @@ function frame(){
   if(document.hidden) return;
   const dt = Math.min(clock.getDelta(), 0.05);
   if(mixer) mixer.update(dt);
+  const now = performance.now() / 1000;
+  grass.forEach((o, i) => { o.rotation.z = Math.sin(now * 1.3 + i * 1.7) * 0.045; });
   if(pivot){
     if(!dragging){ spin += vel; vel *= 0.92; if(Math.abs(vel) < 0.0005){ vel = 0; spin += (0 - spin) * 0.03; } }   // ease back to facing you
-    pivot.rotation.y = spin;
+    world.rotation.y = spin;
     if(hop > 0){ hop = Math.max(0, hop - dt * 2.2); const p = Math.sin((1 - hop) * Math.PI); pivot.scale.set(1 + 0.05 * (1 - p), 1 - 0.07 * (1 - p) + 0.08 * p, 1 + 0.05 * (1 - p)); pivot.position.y = p * 0.35; }
     else { pivot.scale.set(1, 1, 1); pivot.position.y = 0; }
   }
