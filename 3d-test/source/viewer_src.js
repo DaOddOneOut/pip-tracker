@@ -28,7 +28,7 @@ function resize(){
 }
 addEventListener('resize', resize); resize();
 
-let pip, pivot, world, grass = [], mixer, actions = {}, current = null, spin = 0, vel = 0, hop = 0, dragging = false, moved = 0, lastX = 0;
+let pip, pivot, world, grass = [], mixer, actions = {}, current = null, spin = 0, vel = 0, hop = 0, dragging = false, moved = 0, lastX = 0, lastT = 0;
 const clock = new Clock();
 const t0 = performance.now();
 
@@ -79,9 +79,9 @@ function play(name){
 
 // pointer: drag to spin, tap to hop
 const cv = $('c');
-cv.addEventListener('pointerdown', e => { dragging = true; moved = 0; lastX = e.clientX; vel = 0; cv.setPointerCapture(e.pointerId); });
-cv.addEventListener('pointermove', e => { if(!dragging) return; const dx = e.clientX - lastX; lastX = e.clientX; moved += Math.abs(dx); spin += dx * 0.012; vel = dx * 0.012; });
-const up = () => { if(!dragging) return; dragging = false; if(moved < 6){ hop = 1; if(current && current === actions.sleep) play('idle'); } };
+cv.addEventListener('pointerdown', e => { dragging = true; moved = 0; lastX = e.clientX; lastT = performance.now(); vel = 0; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener('pointermove', e => { if(!dragging) return; const dx = e.clientX - lastX; lastX = e.clientX; moved += Math.abs(dx); spin += dx * 0.012; vel = dx * 0.012; lastT = performance.now(); });
+const up = () => { if(!dragging) return; dragging = false; if(performance.now() - lastT > 80) vel = 0; if(moved < 6){ hop = 1; if(current && current === actions.sleep) play('idle'); } };
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', () => { dragging = false; });
 
 // UI
@@ -108,7 +108,14 @@ function frame(){
   const now = performance.now() / 1000;
   grass.forEach((o, i) => { o.rotation.z = Math.sin(now * 1.3 + i * 1.7) * 0.045; });
   if(pivot){
-    if(!dragging){ spin += vel; vel *= 0.92; if(Math.abs(vel) < 0.0005){ vel = 0; spin += (0 - spin) * 0.03; } }   // ease back to facing you
+    if(!dragging){
+      spin += vel; vel *= Math.exp(-dt * 7);
+      if(Math.abs(vel) < 0.004){            // settled: take the shortest way round to the front, never more than half a turn
+        vel = 0; spin -= Math.round(spin / (Math.PI * 2)) * Math.PI * 2;
+        spin *= Math.exp(-dt * 5); if(Math.abs(spin) < 0.001) spin = 0;
+      }
+    }
+    window.__pipSpin = spin;
     world.rotation.y = spin;
     if(hop > 0){ hop = Math.max(0, hop - dt * 2.2); const p = Math.sin((1 - hop) * Math.PI); pivot.scale.set(1 + 0.05 * (1 - p), 1 - 0.07 * (1 - p) + 0.08 * p, 1 + 0.05 * (1 - p)); pivot.position.y = p * 0.35; }
     else { pivot.scale.set(1, 1, 1); pivot.position.y = 0; }
